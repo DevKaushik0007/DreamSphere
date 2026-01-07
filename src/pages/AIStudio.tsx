@@ -1,20 +1,23 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { motion } from "framer-motion";
 import { Navbar } from "@/components/layout/Navbar";
 import { BackgroundOrbs } from "@/components/layout/BackgroundOrbs";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
+import { ImageGallery } from "@/components/studio/ImageGallery";
 import { 
   Sparkles, 
   Wand2, 
   Download, 
   Share2, 
-  Heart,
+  Save,
   RefreshCw,
   Palette,
-  AlertCircle
+  AlertCircle,
+  Loader2
 } from "lucide-react";
 
 const moods = [
@@ -42,9 +45,13 @@ const AIStudio = () => {
   const [selectedMood, setSelectedMood] = useState(moods[0]);
   const [selectedStyle, setSelectedStyle] = useState(stylePresets[0]);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [generatedImage, setGeneratedImage] = useState<string | null>(null);
+  const [currentPrompt, setCurrentPrompt] = useState("");
   const [error, setError] = useState<string | null>(null);
   const { toast } = useToast();
+  const { user } = useAuth();
+  const galleryRef = useRef<{ refresh: () => void }>(null);
 
   const handleGenerate = async () => {
     if (!prompt.trim()) {
@@ -79,9 +86,10 @@ const AIStudio = () => {
 
       if (data?.imageUrl) {
         setGeneratedImage(data.imageUrl);
+        setCurrentPrompt(prompt.trim());
         toast({
           title: "Image created! ✨",
-          description: "Your AI artwork has been generated",
+          description: user ? "Click save to add to your gallery" : "Sign in to save to your gallery",
         });
       } else {
         throw new Error("No image was generated");
@@ -121,6 +129,51 @@ const AIStudio = () => {
         description: "Could not download the image",
         variant: "destructive",
       });
+    }
+  };
+
+  const handleSaveToGallery = async () => {
+    if (!generatedImage || !user) return;
+
+    setIsSaving(true);
+    try {
+      // Convert base64 to blob
+      const response = await fetch(generatedImage);
+      const blob = await response.blob();
+      const fileName = `${user.id}/${Date.now()}.png`;
+
+      // Upload to storage
+      const { error: uploadError } = await supabase.storage
+        .from("generated-images")
+        .upload(fileName, blob, { contentType: "image/png" });
+
+      if (uploadError) throw uploadError;
+
+      // Get public URL
+      const { data: urlData } = supabase.storage
+        .from("generated-images")
+        .getPublicUrl(fileName);
+
+      // Save to database
+      const { error: dbError } = await supabase.from("generated_images").insert({
+        user_id: user.id,
+        image_url: urlData.publicUrl,
+        prompt: currentPrompt,
+        mood: selectedMood.name,
+        style: selectedStyle.name,
+      });
+
+      if (dbError) throw dbError;
+
+      toast({ title: "Saved to gallery! ✨" });
+      
+      // Trigger gallery refresh
+      window.dispatchEvent(new CustomEvent("gallery-refresh"));
+    } catch (err) {
+      console.error("Save error:", err);
+      toast({ title: "Failed to save", variant: "destructive" });
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -248,9 +301,20 @@ const AIStudio = () => {
                   <span className="text-sm font-medium">Preview</span>
                   {generatedImage && (
                     <div className="flex items-center gap-2">
-                      <Button variant="ghost" size="icon">
-                        <Heart className="w-4 h-4" />
-                      </Button>
+                      {user && (
+                        <Button 
+                          variant="ghost" 
+                          size="icon" 
+                          onClick={handleSaveToGallery}
+                          disabled={isSaving}
+                        >
+                          {isSaving ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Save className="w-4 h-4" />
+                          )}
+                        </Button>
+                      )}
                       <Button variant="ghost" size="icon" onClick={handleDownload}>
                         <Download className="w-4 h-4" />
                       </Button>
@@ -321,6 +385,16 @@ const AIStudio = () => {
               </div>
             </motion.div>
           </div>
+
+          {/* Gallery Section */}
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.4 }}
+            className="mt-12"
+          >
+            <ImageGallery />
+          </motion.div>
         </div>
       </main>
     </div>
