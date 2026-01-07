@@ -1,0 +1,249 @@
+import { useState } from "react";
+import { motion } from "framer-motion";
+import { Navbar } from "@/components/layout/Navbar";
+import { BackgroundOrbs } from "@/components/layout/BackgroundOrbs";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { 
+  Sparkles, 
+  Wand2, 
+  Download, 
+  Share2, 
+  Heart,
+  RefreshCw,
+  Palette
+} from "lucide-react";
+
+const moods = [
+  { name: "Happy", emoji: "😊", color: "bg-mood-happy" },
+  { name: "Calm", emoji: "😌", color: "bg-mood-calm" },
+  { name: "Creative", emoji: "🎨", color: "bg-mood-creative" },
+  { name: "Peaceful", emoji: "🌿", color: "bg-mood-peaceful" },
+  { name: "Romantic", emoji: "💕", color: "bg-mood-romantic" },
+  { name: "Excited", emoji: "🔥", color: "bg-mood-excited" },
+  { name: "Sad", emoji: "😢", color: "bg-mood-sad" },
+  { name: "Anxious", emoji: "😰", color: "bg-mood-anxious" },
+];
+
+const stylePresets = [
+  { name: "Dreamy", icon: "🌙" },
+  { name: "Surreal", icon: "🎭" },
+  { name: "Minimal", icon: "⬜" },
+  { name: "Vibrant", icon: "🌈" },
+  { name: "Dark", icon: "🖤" },
+  { name: "Nature", icon: "🌿" },
+];
+
+const AIStudio = () => {
+  const [prompt, setPrompt] = useState("");
+  const [selectedMood, setSelectedMood] = useState(moods[0]);
+  const [selectedStyle, setSelectedStyle] = useState(stylePresets[0]);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [generatedImage, setGeneratedImage] = useState<string | null>(null);
+
+  const handleGenerate = async () => {
+    if (!prompt.trim()) return;
+    setIsGenerating(true);
+    // Simulate AI generation
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    // Placeholder gradient based on mood
+    setGeneratedImage(`mood-${selectedMood.name.toLowerCase()}`);
+    setIsGenerating(false);
+  };
+
+  return (
+    <div className="min-h-screen relative">
+      <BackgroundOrbs />
+      <Navbar />
+      
+      <main className="pt-24 pb-12">
+        <div className="container mx-auto px-4">
+          {/* Header */}
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="text-center mb-12"
+          >
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 border border-primary/20 mb-6">
+              <Palette className="w-4 h-4 text-primary" />
+              <span className="text-sm text-primary font-medium">AI Creation Studio</span>
+            </div>
+            <h1 className="font-serif text-4xl md:text-5xl font-bold mb-4">
+              Create Visual <span className="text-gradient-aurora">Magic</span>
+            </h1>
+            <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
+              Describe your vision, select your mood, and let AI bring your dreams to life
+            </p>
+          </motion.div>
+
+          <div className="grid lg:grid-cols-2 gap-8">
+            {/* Left - Controls */}
+            <motion.div
+              initial={{ opacity: 0, x: -20 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: 0.2 }}
+              className="space-y-6"
+            >
+              {/* Prompt Input */}
+              <div className="glass-card rounded-2xl p-6 border border-white/10">
+                <label className="block text-sm font-medium mb-3">Your Vision</label>
+                <Textarea
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  placeholder="Describe what you want to create... A serene forest at sunset with floating lanterns..."
+                  className="min-h-[120px] bg-muted/50 border-white/10 focus:border-primary/50 resize-none"
+                />
+              </div>
+
+              {/* Mood Selection */}
+              <div className="glass-card rounded-2xl p-6 border border-white/10">
+                <label className="block text-sm font-medium mb-3">Current Mood</label>
+                <div className="flex flex-wrap gap-2">
+                  {moods.map((mood) => (
+                    <motion.button
+                      key={mood.name}
+                      onClick={() => setSelectedMood(mood)}
+                      whileHover={{ scale: 1.05 }}
+                      whileTap={{ scale: 0.95 }}
+                      className={`flex items-center gap-2 px-3 py-2 rounded-full transition-all ${
+                        selectedMood.name === mood.name
+                          ? "bg-primary/20 border-2 border-primary"
+                          : "bg-muted/50 border-2 border-transparent hover:border-primary/30"
+                      }`}
+                    >
+                      <span className={`w-2.5 h-2.5 rounded-full ${mood.color}`} />
+                      <span className="text-sm">{mood.emoji}</span>
+                      <span className="text-sm">{mood.name}</span>
+                    </motion.button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Style Presets */}
+              <div className="glass-card rounded-2xl p-6 border border-white/10">
+                <label className="block text-sm font-medium mb-3">Style</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {stylePresets.map((style) => (
+                    <motion.button
+                      key={style.name}
+                      onClick={() => setSelectedStyle(style)}
+                      whileHover={{ scale: 1.03 }}
+                      whileTap={{ scale: 0.97 }}
+                      className={`flex flex-col items-center gap-2 p-3 rounded-xl transition-all ${
+                        selectedStyle.name === style.name
+                          ? "bg-primary/20 border-2 border-primary"
+                          : "bg-muted/50 border-2 border-transparent hover:border-primary/30"
+                      }`}
+                    >
+                      <span className="text-2xl">{style.icon}</span>
+                      <span className="text-xs">{style.name}</span>
+                    </motion.button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Generate Button */}
+              <Button 
+                variant="dream" 
+                size="xl" 
+                className="w-full"
+                onClick={handleGenerate}
+                disabled={!prompt.trim() || isGenerating}
+              >
+                {isGenerating ? (
+                  <>
+                    <RefreshCw className="w-5 h-5 animate-spin" />
+                    Creating Magic...
+                  </>
+                ) : (
+                  <>
+                    <Wand2 className="w-5 h-5" />
+                    Generate Creation
+                  </>
+                )}
+              </Button>
+            </motion.div>
+
+            {/* Right - Preview */}
+            <motion.div
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: 0.3 }}
+            >
+              <div className="glass-card rounded-2xl p-6 border border-white/10 h-full">
+                <div className="flex items-center justify-between mb-4">
+                  <span className="text-sm font-medium">Preview</span>
+                  {generatedImage && (
+                    <div className="flex items-center gap-2">
+                      <Button variant="ghost" size="icon">
+                        <Heart className="w-4 h-4" />
+                      </Button>
+                      <Button variant="ghost" size="icon">
+                        <Download className="w-4 h-4" />
+                      </Button>
+                      <Button variant="ghost" size="icon">
+                        <Share2 className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="aspect-square rounded-xl overflow-hidden bg-muted/30 flex items-center justify-center">
+                  {isGenerating ? (
+                    <motion.div
+                      animate={{ rotate: 360 }}
+                      transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
+                    >
+                      <Sparkles className="w-16 h-16 text-primary" />
+                    </motion.div>
+                  ) : generatedImage ? (
+                    <motion.div
+                      initial={{ scale: 0.8, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      className={`w-full h-full ${selectedMood.color} opacity-30`}
+                      style={{
+                        background: `linear-gradient(135deg, hsl(var(--primary)), hsl(var(--accent)), hsl(var(--secondary)))`,
+                      }}
+                    >
+                      <div className="w-full h-full flex items-center justify-center">
+                        <div className="text-center">
+                          <span className="text-8xl">{selectedMood.emoji}</span>
+                          <p className="mt-4 text-lg font-serif">{selectedMood.name} Creation</p>
+                          <p className="text-sm text-muted-foreground mt-2">{selectedStyle.name} Style</p>
+                        </div>
+                      </div>
+                    </motion.div>
+                  ) : (
+                    <div className="text-center p-8">
+                      <Sparkles className="w-16 h-16 text-muted-foreground/30 mx-auto mb-4" />
+                      <p className="text-muted-foreground">
+                        Your creation will appear here
+                      </p>
+                      <p className="text-sm text-muted-foreground/60 mt-2">
+                        Enter a prompt and click generate
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {generatedImage && (
+                  <div className="mt-4 p-4 bg-muted/30 rounded-lg">
+                    <p className="text-sm text-muted-foreground">
+                      <span className="font-medium text-foreground">Prompt:</span> {prompt}
+                    </p>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      <span className="font-medium text-foreground">Mood:</span> {selectedMood.name} • 
+                      <span className="font-medium text-foreground ml-2">Style:</span> {selectedStyle.name}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+};
+
+export default AIStudio;
