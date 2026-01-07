@@ -101,11 +101,17 @@ export const Navbar = () => {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-48 glass-card border-white/10">
-                    <DropdownMenuItem className="gap-2 cursor-pointer">
+                    <DropdownMenuItem 
+                      className="gap-2 cursor-pointer"
+                      onClick={() => navigate("/profile")}
+                    >
                       <User className="w-4 h-4" />
                       Profile
                     </DropdownMenuItem>
-                    <DropdownMenuItem className="gap-2 cursor-pointer">
+                    <DropdownMenuItem 
+                      className="gap-2 cursor-pointer"
+                      onClick={() => navigate("/settings")}
+                    >
                       <Settings className="w-4 h-4" />
                       Settings
                     </DropdownMenuItem>
