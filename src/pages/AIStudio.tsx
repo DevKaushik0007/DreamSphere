@@ -4,6 +4,8 @@ import { Navbar } from "@/components/layout/Navbar";
 import { BackgroundOrbs } from "@/components/layout/BackgroundOrbs";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useToast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
 import { 
   Sparkles, 
   Wand2, 
@@ -11,7 +13,8 @@ import {
   Share2, 
   Heart,
   RefreshCw,
-  Palette
+  Palette,
+  AlertCircle
 } from "lucide-react";
 
 const moods = [
@@ -40,15 +43,85 @@ const AIStudio = () => {
   const [selectedStyle, setSelectedStyle] = useState(stylePresets[0]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedImage, setGeneratedImage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const { toast } = useToast();
 
   const handleGenerate = async () => {
-    if (!prompt.trim()) return;
+    if (!prompt.trim()) {
+      toast({
+        title: "Prompt required",
+        description: "Please describe what you want to create",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setIsGenerating(true);
-    // Simulate AI generation
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    // Placeholder gradient based on mood
-    setGeneratedImage(`mood-${selectedMood.name.toLowerCase()}`);
-    setIsGenerating(false);
+    setError(null);
+    setGeneratedImage(null);
+
+    try {
+      const { data, error: fnError } = await supabase.functions.invoke("generate-image", {
+        body: {
+          prompt: prompt.trim(),
+          mood: selectedMood.name,
+          style: selectedStyle.name,
+        },
+      });
+
+      if (fnError) {
+        throw new Error(fnError.message || "Failed to generate image");
+      }
+
+      if (data?.error) {
+        throw new Error(data.error);
+      }
+
+      if (data?.imageUrl) {
+        setGeneratedImage(data.imageUrl);
+        toast({
+          title: "Image created! ✨",
+          description: "Your AI artwork has been generated",
+        });
+      } else {
+        throw new Error("No image was generated");
+      }
+    } catch (err: unknown) {
+      console.error("Generation error:", err);
+      const errorMessage = err instanceof Error ? err.message : "Something went wrong";
+      setError(errorMessage);
+      toast({
+        title: "Generation failed",
+        description: errorMessage,
+        variant: "destructive",
+      });
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const handleDownload = async () => {
+    if (!generatedImage) return;
+    
+    try {
+      const link = document.createElement("a");
+      link.href = generatedImage;
+      link.download = `dreamsphere-${Date.now()}.png`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      
+      toast({
+        title: "Downloaded!",
+        description: "Your artwork has been saved",
+      });
+    } catch (err) {
+      toast({
+        title: "Download failed",
+        description: "Could not download the image",
+        variant: "destructive",
+      });
+    }
   };
 
   return (
@@ -178,7 +251,7 @@ const AIStudio = () => {
                       <Button variant="ghost" size="icon">
                         <Heart className="w-4 h-4" />
                       </Button>
-                      <Button variant="ghost" size="icon">
+                      <Button variant="ghost" size="icon" onClick={handleDownload}>
                         <Download className="w-4 h-4" />
                       </Button>
                       <Button variant="ghost" size="icon">
@@ -190,29 +263,37 @@ const AIStudio = () => {
 
                 <div className="aspect-square rounded-xl overflow-hidden bg-muted/30 flex items-center justify-center">
                   {isGenerating ? (
-                    <motion.div
-                      animate={{ rotate: 360 }}
-                      transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-                    >
-                      <Sparkles className="w-16 h-16 text-primary" />
-                    </motion.div>
+                    <div className="text-center p-8">
+                      <motion.div
+                        animate={{ rotate: 360 }}
+                        transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
+                      >
+                        <Sparkles className="w-16 h-16 text-primary" />
+                      </motion.div>
+                      <p className="mt-4 text-muted-foreground">Creating your masterpiece...</p>
+                      <p className="text-sm text-muted-foreground/60 mt-1">This may take a few seconds</p>
+                    </div>
+                  ) : error ? (
+                    <div className="text-center p-8">
+                      <AlertCircle className="w-16 h-16 text-destructive/50 mx-auto mb-4" />
+                      <p className="text-destructive">{error}</p>
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        className="mt-4"
+                        onClick={handleGenerate}
+                      >
+                        Try Again
+                      </Button>
+                    </div>
                   ) : generatedImage ? (
-                    <motion.div
+                    <motion.img
                       initial={{ scale: 0.8, opacity: 0 }}
                       animate={{ scale: 1, opacity: 1 }}
-                      className={`w-full h-full ${selectedMood.color} opacity-30`}
-                      style={{
-                        background: `linear-gradient(135deg, hsl(var(--primary)), hsl(var(--accent)), hsl(var(--secondary)))`,
-                      }}
-                    >
-                      <div className="w-full h-full flex items-center justify-center">
-                        <div className="text-center">
-                          <span className="text-8xl">{selectedMood.emoji}</span>
-                          <p className="mt-4 text-lg font-serif">{selectedMood.name} Creation</p>
-                          <p className="text-sm text-muted-foreground mt-2">{selectedStyle.name} Style</p>
-                        </div>
-                      </div>
-                    </motion.div>
+                      src={generatedImage}
+                      alt="Generated artwork"
+                      className="w-full h-full object-cover"
+                    />
                   ) : (
                     <div className="text-center p-8">
                       <Sparkles className="w-16 h-16 text-muted-foreground/30 mx-auto mb-4" />
