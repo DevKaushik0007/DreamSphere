@@ -9,6 +9,7 @@ import AIStudio from "./pages/AIStudio";
 import Journal from "./pages/Journal";
 import DreamBoard from "./pages/DreamBoard";
 import Feed from "./pages/Feed";
+import Explore from "./pages/Explore";
 import Auth from "./pages/Auth";
 import Profile from "./pages/Profile";
 import Settings from "./pages/Settings";
@@ -29,6 +30,7 @@ const App = () => (
             <Route path="/journal" element={<Journal />} />
             <Route path="/dreamboard" element={<DreamBoard />} />
             <Route path="/feed" element={<Feed />} />
+            <Route path="/explore" element={<Explore />} />
             <Route path="/auth" element={<Auth />} />
             <Route path="/login" element={<Auth />} />
             <Route path="/signup" element={<Auth />} />

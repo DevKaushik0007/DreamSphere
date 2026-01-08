@@ -14,7 +14,8 @@ import {
   Users, 
   User,
   LogOut,
-  Settings
+  Settings,
+  Search
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -29,6 +30,7 @@ const navLinks = [
   { path: "/studio", label: "AI Studio", icon: Palette },
   { path: "/journal", label: "Journal", icon: BookHeart },
   { path: "/dreamboard", label: "DreamBoard", icon: Target },
+  { path: "/explore", label: "Explore", icon: Search },
   { path: "/feed", label: "Community", icon: Users },
 ];
 
