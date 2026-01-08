@@ -83,6 +83,36 @@ export type Database = {
         }
         Relationships: []
       }
+      search_history: {
+        Row: {
+          ai_summary: Json | null
+          created_at: string
+          id: string
+          mood: string | null
+          query: string
+          results: Json | null
+          user_id: string | null
+        }
+        Insert: {
+          ai_summary?: Json | null
+          created_at?: string
+          id?: string
+          mood?: string | null
+          query: string
+          results?: Json | null
+          user_id?: string | null
+        }
+        Update: {
+          ai_summary?: Json | null
+          created_at?: string
+          id?: string
+          mood?: string | null
+          query?: string
+          results?: Json | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
