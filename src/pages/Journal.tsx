@@ -4,6 +4,8 @@ import { Navbar } from "@/components/layout/Navbar";
 import { BackgroundOrbs } from "@/components/layout/BackgroundOrbs";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { toast } from "sonner";
 import { 
   BookHeart, 
   Plus, 
@@ -11,7 +13,8 @@ import {
   Heart,
   Sparkles,
   ChevronRight,
-  Lock
+  Lock,
+  Trash2
 } from "lucide-react";
 
 const moods = [
@@ -31,13 +34,22 @@ const reflectivePrompts = [
   "What are you looking forward to?",
 ];
 
-const sampleEntries = [
+interface JournalEntry {
+  id: number;
+  date: string;
+  mood: typeof moods[0];
+  title: string;
+  content: string;
+  isPrivate: boolean;
+}
+
+const initialEntries: JournalEntry[] = [
   {
     id: 1,
     date: "Today",
     mood: { name: "Calm", emoji: "😌", color: "bg-mood-calm" },
     title: "Finding peace in small moments",
-    preview: "Today I took a walk in the park and noticed the way sunlight filtered through the leaves...",
+    content: "Today I took a walk in the park and noticed the way sunlight filtered through the leaves. It reminded me how beautiful simple moments can be.",
     isPrivate: true,
   },
   {
@@ -45,7 +57,7 @@ const sampleEntries = [
     date: "Yesterday",
     mood: { name: "Creative", emoji: "🎨", color: "bg-mood-creative" },
     title: "Inspiration struck!",
-    preview: "Had an amazing idea for a new project. The creativity just flowed naturally...",
+    content: "Had an amazing idea for a new project. The creativity just flowed naturally and I felt so alive.",
     isPrivate: false,
   },
   {
@@ -53,20 +65,64 @@ const sampleEntries = [
     date: "3 days ago",
     mood: { name: "Happy", emoji: "😊", color: "bg-mood-happy" },
     title: "Celebrating small wins",
-    preview: "Finally completed that goal I've been working on for weeks. Feels incredible...",
+    content: "Finally completed that goal I've been working on for weeks. Feels incredible to see progress.",
     isPrivate: true,
   },
 ];
 
 const Journal = () => {
+  const [entries, setEntries] = useState<JournalEntry[]>(initialEntries);
   const [isWriting, setIsWriting] = useState(false);
   const [currentMood, setCurrentMood] = useState(moods[0]);
+  const [journalTitle, setJournalTitle] = useState("");
   const [journalContent, setJournalContent] = useState("");
+  const [isPrivate, setIsPrivate] = useState(false);
   const [currentPrompt, setCurrentPrompt] = useState(reflectivePrompts[0]);
+  const [selectedEntry, setSelectedEntry] = useState<JournalEntry | null>(null);
 
   const getNewPrompt = () => {
     const randomIndex = Math.floor(Math.random() * reflectivePrompts.length);
     setCurrentPrompt(reflectivePrompts[randomIndex]);
+  };
+
+  const handleSaveEntry = () => {
+    if (!journalContent.trim()) {
+      toast.error("Please write something before saving");
+      return;
+    }
+
+    const newEntry: JournalEntry = {
+      id: Date.now(),
+      date: "Today",
+      mood: currentMood,
+      title: journalTitle.trim() || "Untitled Entry",
+      content: journalContent,
+      isPrivate: isPrivate,
+    };
+
+    setEntries([newEntry, ...entries]);
+    setJournalTitle("");
+    setJournalContent("");
+    setIsPrivate(false);
+    setIsWriting(false);
+    setCurrentMood(moods[0]);
+    toast.success(isPrivate ? "Entry saved privately! 🔒" : "Entry saved! 💜");
+  };
+
+  const handleDeleteEntry = (entryId: number) => {
+    setEntries(entries.filter(e => e.id !== entryId));
+    if (selectedEntry?.id === entryId) {
+      setSelectedEntry(null);
+    }
+    toast.success("Entry deleted");
+  };
+
+  const handleCancel = () => {
+    setIsWriting(false);
+    setJournalTitle("");
+    setJournalContent("");
+    setIsPrivate(false);
+    setSelectedEntry(null);
   };
 
   return (
@@ -107,19 +163,30 @@ const Journal = () => {
                 <Button 
                   variant="dream" 
                   size="sm"
-                  onClick={() => setIsWriting(true)}
+                  onClick={() => {
+                    setIsWriting(true);
+                    setSelectedEntry(null);
+                  }}
                 >
                   <Plus className="w-4 h-4" />
                   New Entry
                 </Button>
               </div>
 
-              <div className="space-y-3">
-                {sampleEntries.map((entry) => (
+              <div className="space-y-3 max-h-[600px] overflow-y-auto pr-2">
+                {entries.map((entry) => (
                   <motion.div
                     key={entry.id}
                     whileHover={{ scale: 1.02 }}
-                    className="glass-card rounded-xl p-4 border border-white/10 cursor-pointer hover:border-primary/30 transition-all"
+                    className={`glass-card rounded-xl p-4 border cursor-pointer transition-all group ${
+                      selectedEntry?.id === entry.id 
+                        ? "border-primary/50 bg-primary/5" 
+                        : "border-white/10 hover:border-primary/30"
+                    }`}
+                    onClick={() => {
+                      setSelectedEntry(entry);
+                      setIsWriting(false);
+                    }}
                   >
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-2">
@@ -127,12 +194,23 @@ const Journal = () => {
                         <span className="text-sm text-muted-foreground">{entry.date}</span>
                       </div>
                       <div className="flex items-center gap-2">
+                        <Button 
+                          variant="ghost" 
+                          size="icon" 
+                          className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteEntry(entry.id);
+                          }}
+                        >
+                          <Trash2 className="w-3 h-3 text-destructive" />
+                        </Button>
                         {entry.isPrivate && <Lock className="w-3 h-3 text-muted-foreground" />}
                         <span className="text-lg">{entry.mood.emoji}</span>
                       </div>
                     </div>
                     <h3 className="font-medium mb-1">{entry.title}</h3>
-                    <p className="text-sm text-muted-foreground line-clamp-2">{entry.preview}</p>
+                    <p className="text-sm text-muted-foreground line-clamp-2">{entry.content}</p>
                   </motion.div>
                 ))}
               </div>
@@ -199,30 +277,77 @@ const Journal = () => {
                         </Button>
                       </motion.div>
 
+                      {/* Title Input */}
+                      <Input
+                        value={journalTitle}
+                        onChange={(e) => setJournalTitle(e.target.value)}
+                        placeholder="Entry title (optional)"
+                        className="bg-muted/30 border-white/10 focus:border-primary/50"
+                      />
+
                       {/* Journal Input */}
                       <Textarea
                         value={journalContent}
                         onChange={(e) => setJournalContent(e.target.value)}
                         placeholder="Start writing your thoughts..."
-                        className="min-h-[300px] bg-muted/30 border-white/10 focus:border-primary/50 resize-none text-lg"
+                        className="min-h-[250px] bg-muted/30 border-white/10 focus:border-primary/50 resize-none text-lg"
                       />
 
                       {/* Actions */}
                       <div className="flex items-center justify-between">
-                        <Button variant="ghost" onClick={() => setIsWriting(false)}>
+                        <Button variant="ghost" onClick={handleCancel}>
                           Cancel
                         </Button>
                         <div className="flex items-center gap-2">
-                          <Button variant="outline">
+                          <Button 
+                            variant={isPrivate ? "default" : "outline"}
+                            onClick={() => setIsPrivate(!isPrivate)}
+                          >
                             <Lock className="w-4 h-4" />
-                            Keep Private
+                            {isPrivate ? "Private" : "Keep Private"}
                           </Button>
-                          <Button variant="dream">
+                          <Button variant="dream" onClick={handleSaveEntry}>
                             <Heart className="w-4 h-4" />
                             Save Entry
                           </Button>
                         </div>
                       </div>
+                    </motion.div>
+                  ) : selectedEntry ? (
+                    <motion.div
+                      key="viewing"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      className="space-y-6"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <div className={`w-12 h-12 rounded-full ${selectedEntry.mood.color} flex items-center justify-center text-2xl`}>
+                            {selectedEntry.mood.emoji}
+                          </div>
+                          <div>
+                            <h2 className="font-serif text-2xl font-semibold">{selectedEntry.title}</h2>
+                            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                              <Calendar className="w-4 h-4" />
+                              <span>{selectedEntry.date}</span>
+                              {selectedEntry.isPrivate && (
+                                <>
+                                  <span>•</span>
+                                  <Lock className="w-3 h-3" />
+                                  <span>Private</span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="p-6 rounded-xl bg-muted/20 border border-white/10">
+                        <p className="text-lg leading-relaxed whitespace-pre-wrap">{selectedEntry.content}</p>
+                      </div>
+                      <Button variant="ghost" onClick={() => setSelectedEntry(null)}>
+                        ← Back to entries
+                      </Button>
                     </motion.div>
                   ) : (
                     <motion.div

@@ -1,8 +1,11 @@
 import { useState } from "react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import { Navbar } from "@/components/layout/Navbar";
 import { BackgroundOrbs } from "@/components/layout/BackgroundOrbs";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { toast } from "sonner";
 import { 
   Users, 
   Heart, 
@@ -11,8 +14,27 @@ import {
   Bookmark,
   MoreHorizontal,
   Sparkles,
-  TrendingUp
+  TrendingUp,
+  X,
+  Send,
+  Copy,
+  UserPlus,
+  Check
 } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+
+interface Comment {
+  id: number;
+  author: string;
+  avatar: string;
+  content: string;
+  timestamp: string;
+}
 
 interface FeedPost {
   id: number;
@@ -27,20 +49,30 @@ interface FeedPost {
     emoji: string;
   };
   likes: number;
-  comments: number;
+  comments: Comment[];
   timestamp: string;
   isLiked: boolean;
   isSaved: boolean;
 }
 
-const samplePosts: FeedPost[] = [
+interface Creator {
+  id: number;
+  name: string;
+  emoji: string;
+  isFollowing: boolean;
+}
+
+const initialPosts: FeedPost[] = [
   {
     id: 1,
     author: { name: "Luna Dreams", avatar: "🌙", mood: "Creative" },
     content: "Just created this amazing sunset visualization! AI helped me turn my feelings into art. The process was so therapeutic 💜",
     image: { gradient: "from-orange-400 via-pink-500 to-purple-600", emoji: "🌅" },
     likes: 234,
-    comments: 42,
+    comments: [
+      { id: 1, author: "Star Soul", avatar: "⭐", content: "This is absolutely beautiful!", timestamp: "1h ago" },
+      { id: 2, author: "Dream Walker", avatar: "🌈", content: "Love the colors!", timestamp: "45m ago" },
+    ],
     timestamp: "2h ago",
     isLiked: false,
     isSaved: false,
@@ -51,7 +83,9 @@ const samplePosts: FeedPost[] = [
     content: "Finding peace in the small moments. Today's journal entry was all about gratitude and mindfulness. 🧘‍♀️",
     image: { gradient: "from-teal-400 via-blue-500 to-purple-500", emoji: "🧘" },
     likes: 189,
-    comments: 28,
+    comments: [
+      { id: 1, author: "Cosmic Mind", avatar: "🌌", content: "Such a calming post 💙", timestamp: "2h ago" },
+    ],
     timestamp: "4h ago",
     isLiked: true,
     isSaved: true,
@@ -62,7 +96,7 @@ const samplePosts: FeedPost[] = [
     content: "My DreamBoard is coming to life! Already achieved 3 goals this month. Never thought visualization could be this powerful! 🚀",
     image: { gradient: "from-purple-500 via-pink-500 to-red-500", emoji: "🎯" },
     likes: 456,
-    comments: 67,
+    comments: [],
     timestamp: "6h ago",
     isLiked: false,
     isSaved: false,
@@ -73,7 +107,10 @@ const samplePosts: FeedPost[] = [
     content: "The AI understood exactly what I was feeling! This artwork captures my joy perfectly. DreamSphere is magic ✨",
     image: { gradient: "from-yellow-400 via-orange-500 to-pink-500", emoji: "🎨" },
     likes: 312,
-    comments: 53,
+    comments: [
+      { id: 1, author: "Luna Dreams", avatar: "🌙", content: "You're so talented!", timestamp: "5h ago" },
+      { id: 2, author: "Star Soul", avatar: "⭐", content: "Inspiring work!", timestamp: "4h ago" },
+    ],
     timestamp: "8h ago",
     isLiked: true,
     isSaved: false,
@@ -87,23 +124,117 @@ const trendingTopics = [
   { name: "Dreams", count: "980 posts" },
 ];
 
+const initialCreators: Creator[] = [
+  { id: 1, name: "Blossom Artist", emoji: "🌸", isFollowing: false },
+  { id: 2, name: "Mystic Mind", emoji: "🔮", isFollowing: false },
+  { id: 3, name: "Cloud Dreamer", emoji: "☁️", isFollowing: false },
+];
+
 const Feed = () => {
-  const [posts, setPosts] = useState<FeedPost[]>(samplePosts);
+  const [posts, setPosts] = useState<FeedPost[]>(initialPosts);
+  const [creators, setCreators] = useState<Creator[]>(initialCreators);
+  const [selectedPost, setSelectedPost] = useState<FeedPost | null>(null);
+  const [commentText, setCommentText] = useState("");
+  const [shareDialogOpen, setShareDialogOpen] = useState(false);
+  const [sharePost, setSharePost] = useState<FeedPost | null>(null);
+  const [createPostOpen, setCreatePostOpen] = useState(false);
+  const [newPostContent, setNewPostContent] = useState("");
 
   const toggleLike = (postId: number) => {
-    setPosts(posts.map(post => 
-      post.id === postId 
-        ? { ...post, isLiked: !post.isLiked, likes: post.isLiked ? post.likes - 1 : post.likes + 1 }
-        : post
-    ));
+    setPosts(posts.map(post => {
+      if (post.id === postId) {
+        const newLiked = !post.isLiked;
+        if (newLiked) {
+          toast.success("Added to favorites! 💜");
+        }
+        return { ...post, isLiked: newLiked, likes: newLiked ? post.likes + 1 : post.likes - 1 };
+      }
+      return post;
+    }));
   };
 
   const toggleSave = (postId: number) => {
+    setPosts(posts.map(post => {
+      if (post.id === postId) {
+        const newSaved = !post.isSaved;
+        toast.success(newSaved ? "Post saved! 📌" : "Post removed from saved");
+        return { ...post, isSaved: newSaved };
+      }
+      return post;
+    }));
+  };
+
+  const handleShare = (post: FeedPost) => {
+    setSharePost(post);
+    setShareDialogOpen(true);
+  };
+
+  const copyShareLink = () => {
+    navigator.clipboard.writeText(`https://dreamsphere.ai/post/${sharePost?.id}`);
+    toast.success("Link copied to clipboard! 🔗");
+    setShareDialogOpen(false);
+  };
+
+  const openComments = (post: FeedPost) => {
+    setSelectedPost(post);
+    setCommentText("");
+  };
+
+  const addComment = () => {
+    if (!commentText.trim() || !selectedPost) return;
+    
+    const newComment: Comment = {
+      id: Date.now(),
+      author: "You",
+      avatar: "🌟",
+      content: commentText,
+      timestamp: "Just now",
+    };
+
     setPosts(posts.map(post => 
-      post.id === postId 
-        ? { ...post, isSaved: !post.isSaved }
+      post.id === selectedPost.id 
+        ? { ...post, comments: [...post.comments, newComment] }
         : post
     ));
+    
+    setSelectedPost(prev => prev ? { ...prev, comments: [...prev.comments, newComment] } : null);
+    setCommentText("");
+    toast.success("Comment added! 💬");
+  };
+
+  const toggleFollow = (creatorId: number) => {
+    setCreators(creators.map(creator => {
+      if (creator.id === creatorId) {
+        const newFollowing = !creator.isFollowing;
+        toast.success(newFollowing ? `Following ${creator.name}! 🎉` : `Unfollowed ${creator.name}`);
+        return { ...creator, isFollowing: newFollowing };
+      }
+      return creator;
+    }));
+  };
+
+  const createPost = () => {
+    if (!newPostContent.trim()) {
+      toast.error("Please write something to share");
+      return;
+    }
+
+    const newPost: FeedPost = {
+      id: Date.now(),
+      author: { name: "You", avatar: "🌟", mood: "Creative" },
+      content: newPostContent,
+      image: { gradient: "from-purple-500 via-pink-500 to-rose-500", emoji: "✨" },
+      likes: 0,
+      comments: [],
+      timestamp: "Just now",
+      isLiked: false,
+      isSaved: false,
+    };
+
+    setPosts([newPost, ...posts]);
+    setNewPostContent("");
+    setCreatePostOpen(false);
+    toast.success("Your dream has been shared! 🌟");
   };
 
   return (
@@ -191,11 +322,17 @@ const Feed = () => {
                         <Heart className={`w-5 h-5 ${post.isLiked ? 'fill-accent' : ''}`} />
                         <span className="text-sm">{post.likes}</span>
                       </motion.button>
-                      <button className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors">
+                      <button 
+                        onClick={() => openComments(post)}
+                        className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors"
+                      >
                         <MessageCircle className="w-5 h-5" />
-                        <span className="text-sm">{post.comments}</span>
+                        <span className="text-sm">{post.comments.length}</span>
                       </button>
-                      <button className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors">
+                      <button 
+                        onClick={() => handleShare(post)}
+                        className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors"
+                      >
                         <Share2 className="w-5 h-5" />
                       </button>
                     </div>
@@ -241,15 +378,31 @@ const Feed = () => {
                   <h3 className="font-serif text-lg font-semibold">Suggested Creators</h3>
                 </div>
                 <div className="space-y-4">
-                  {["🌸 Blossom Artist", "🔮 Mystic Mind", "☁️ Cloud Dreamer"].map((creator) => (
-                    <div key={creator} className="flex items-center justify-between">
+                  {creators.map((creator) => (
+                    <div key={creator.id} className="flex items-center justify-between">
                       <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary/50 to-accent/50 flex items-center justify-center text-lg">
-                          {creator.split(" ")[0]}
+                          {creator.emoji}
                         </div>
-                        <span className="text-sm font-medium">{creator.split(" ").slice(1).join(" ")}</span>
+                        <span className="text-sm font-medium">{creator.name}</span>
                       </div>
-                      <Button variant="outline" size="sm">Follow</Button>
+                      <Button 
+                        variant={creator.isFollowing ? "default" : "outline"} 
+                        size="sm"
+                        onClick={() => toggleFollow(creator.id)}
+                      >
+                        {creator.isFollowing ? (
+                          <>
+                            <Check className="w-3 h-3 mr-1" />
+                            Following
+                          </>
+                        ) : (
+                          <>
+                            <UserPlus className="w-3 h-3 mr-1" />
+                            Follow
+                          </>
+                        )}
+                      </Button>
                     </div>
                   ))}
                 </div>
@@ -261,7 +414,7 @@ const Feed = () => {
                 <p className="text-sm text-muted-foreground mb-4">
                   Create something beautiful and share it with the community.
                 </p>
-                <Button variant="dream" className="w-full">
+                <Button variant="dream" className="w-full" onClick={() => setCreatePostOpen(true)}>
                   <Sparkles className="w-4 h-4" />
                   Create Post
                 </Button>
@@ -270,6 +423,119 @@ const Feed = () => {
           </div>
         </div>
       </main>
+
+      {/* Comments Dialog */}
+      <Dialog open={!!selectedPost} onOpenChange={() => setSelectedPost(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <MessageCircle className="w-5 h-5" />
+              Comments ({selectedPost?.comments.length || 0})
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 max-h-[400px] overflow-y-auto">
+            {selectedPost?.comments.length === 0 ? (
+              <p className="text-center text-muted-foreground py-8">No comments yet. Be the first!</p>
+            ) : (
+              selectedPost?.comments.map((comment) => (
+                <div key={comment.id} className="flex gap-3 p-3 rounded-lg bg-muted/30">
+                  <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary/50 to-accent/50 flex items-center justify-center text-sm">
+                    {comment.avatar}
+                  </div>
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-sm">{comment.author}</span>
+                      <span className="text-xs text-muted-foreground">{comment.timestamp}</span>
+                    </div>
+                    <p className="text-sm mt-1">{comment.content}</p>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+          <div className="flex gap-2 pt-4 border-t">
+            <Input
+              value={commentText}
+              onChange={(e) => setCommentText(e.target.value)}
+              placeholder="Write a comment..."
+              onKeyDown={(e) => e.key === "Enter" && addComment()}
+            />
+            <Button onClick={addComment} disabled={!commentText.trim()}>
+              <Send className="w-4 h-4" />
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Share Dialog */}
+      <Dialog open={shareDialogOpen} onOpenChange={setShareDialogOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Share2 className="w-5 h-5" />
+              Share Post
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Share this dream with others!
+            </p>
+            <div className="flex gap-2">
+              <Input 
+                value={`https://dreamsphere.ai/post/${sharePost?.id}`} 
+                readOnly 
+                className="flex-1"
+              />
+              <Button onClick={copyShareLink}>
+                <Copy className="w-4 h-4" />
+              </Button>
+            </div>
+            <div className="flex justify-center gap-4 pt-4">
+              <Button variant="outline" size="lg" onClick={() => {
+                toast.success("Shared to Twitter! 🐦");
+                setShareDialogOpen(false);
+              }}>
+                Twitter
+              </Button>
+              <Button variant="outline" size="lg" onClick={() => {
+                toast.success("Shared to Facebook! 📘");
+                setShareDialogOpen(false);
+              }}>
+                Facebook
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Create Post Dialog */}
+      <Dialog open={createPostOpen} onOpenChange={setCreatePostOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Sparkles className="w-5 h-5" />
+              Share Your Dream
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <Textarea
+              value={newPostContent}
+              onChange={(e) => setNewPostContent(e.target.value)}
+              placeholder="What's on your mind? Share your dreams, thoughts, or creations..."
+              className="min-h-[150px]"
+            />
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setCreatePostOpen(false)}>
+                Cancel
+              </Button>
+              <Button variant="dream" onClick={createPost}>
+                <Sparkles className="w-4 h-4" />
+                Share Dream
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
