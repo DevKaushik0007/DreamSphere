@@ -4,6 +4,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { BackgroundOrbs } from "@/components/layout/BackgroundOrbs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { toast } from "sonner";
 import { 
   Target, 
   Plus, 
@@ -11,7 +12,10 @@ import {
   Check,
   Star,
   Trash2,
-  Wand2
+  Wand2,
+  ChevronUp,
+  ChevronDown,
+  RotateCcw
 } from "lucide-react";
 
 interface DreamGoal {
@@ -47,6 +51,52 @@ const DreamBoard = () => {
 
   const completedCount = goals.filter(g => g.completed).length;
   const totalProgress = Math.round(goals.reduce((acc, g) => acc + g.progress, 0) / goals.length);
+
+  const updateProgress = (goalId: number, change: number) => {
+    setGoals(goals.map(goal => {
+      if (goal.id === goalId) {
+        const newProgress = Math.max(0, Math.min(100, goal.progress + change));
+        const completed = newProgress === 100;
+        if (completed && !goal.completed) {
+          toast.success(`🎉 Congratulations! "${goal.title}" achieved!`);
+        }
+        return { ...goal, progress: newProgress, completed };
+      }
+      return goal;
+    }));
+  };
+
+  const resetProgress = (goalId: number) => {
+    setGoals(goals.map(goal => 
+      goal.id === goalId 
+        ? { ...goal, progress: 0, completed: false }
+        : goal
+    ));
+    toast.info("Progress reset to 0%");
+  };
+
+  const deleteGoal = (goalId: number) => {
+    setGoals(goals.filter(g => g.id !== goalId));
+    toast.success("Dream removed");
+  };
+
+  const addNewGoal = () => {
+    if (newGoal.trim()) {
+      const newDream: DreamGoal = {
+        id: Date.now(),
+        title: newGoal,
+        category: "Growth",
+        progress: 0,
+        emoji: "✨",
+        color: "from-purple-500 to-pink-500",
+        completed: false,
+      };
+      setGoals([...goals, newDream]);
+      setNewGoal("");
+      setIsAddingGoal(false);
+      toast.success("New dream added! 🌟");
+    }
+  };
 
   return (
     <div className="min-h-screen relative">
@@ -136,22 +186,9 @@ const DreamBoard = () => {
                   onChange={(e) => setNewGoal(e.target.value)}
                   placeholder="What's your next dream?"
                   className="flex-1 bg-muted/50 border-white/10"
+                  onKeyDown={(e) => e.key === "Enter" && addNewGoal()}
                 />
-                <Button variant="dream" onClick={() => {
-                  if (newGoal.trim()) {
-                    setGoals([...goals, {
-                      id: Date.now(),
-                      title: newGoal,
-                      category: "Growth",
-                      progress: 0,
-                      emoji: "✨",
-                      color: "from-purple-500 to-pink-500",
-                      completed: false,
-                    }]);
-                    setNewGoal("");
-                    setIsAddingGoal(false);
-                  }
-                }}>
+                <Button variant="dream" onClick={addNewGoal}>
                   <Wand2 className="w-4 h-4" />
                   Create
                 </Button>
@@ -189,8 +226,13 @@ const DreamBoard = () => {
                             <Check className="w-4 h-4 text-white" />
                           </div>
                         )}
-                        <Button variant="ghost" size="icon" className="opacity-0 group-hover:opacity-100 transition-opacity">
-                          <Trash2 className="w-4 h-4 text-muted-foreground" />
+                        <Button 
+                          variant="ghost" 
+                          size="icon" 
+                          className="opacity-0 group-hover:opacity-100 transition-opacity h-8 w-8"
+                          onClick={() => deleteGoal(goal.id)}
+                        >
+                          <Trash2 className="w-4 h-4 text-muted-foreground hover:text-destructive" />
                         </Button>
                       </div>
                     </div>
@@ -212,6 +254,45 @@ const DreamBoard = () => {
                           transition={{ duration: 1, delay: 0.2 * index }}
                           className={`h-full rounded-full bg-gradient-to-r ${goal.color}`}
                         />
+                      </div>
+                    </div>
+
+                    {/* Progress Controls */}
+                    <div className="flex items-center justify-between mt-4 pt-4 border-t border-white/10">
+                      <div className="flex items-center gap-1">
+                        <Button 
+                          variant="ghost" 
+                          size="sm"
+                          className="h-8 w-8 p-0"
+                          onClick={() => updateProgress(goal.id, -10)}
+                          disabled={goal.progress === 0}
+                        >
+                          <ChevronDown className="w-4 h-4" />
+                        </Button>
+                        <span className="text-xs text-muted-foreground px-2">-10%</span>
+                      </div>
+                      
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 w-8 p-0"
+                        onClick={() => resetProgress(goal.id)}
+                        title="Reset progress"
+                      >
+                        <RotateCcw className="w-4 h-4" />
+                      </Button>
+
+                      <div className="flex items-center gap-1">
+                        <span className="text-xs text-muted-foreground px-2">+10%</span>
+                        <Button 
+                          variant="ghost" 
+                          size="sm"
+                          className="h-8 w-8 p-0"
+                          onClick={() => updateProgress(goal.id, 10)}
+                          disabled={goal.progress === 100}
+                        >
+                          <ChevronUp className="w-4 h-4" />
+                        </Button>
                       </div>
                     </div>
                   </div>
