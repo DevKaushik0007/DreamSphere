@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Navbar } from "@/components/layout/Navbar";
 import { BackgroundOrbs } from "@/components/layout/BackgroundOrbs";
@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/contexts/AuthContext";
+import { useUserActivity } from "@/hooks/useUserActivity";
 import { useToast } from "@/hooks/use-toast";
 import { Navigate } from "react-router-dom";
 import { 
@@ -19,7 +20,8 @@ import {
   MessageCircle, 
   Share2, 
   Target,
-  Sparkles
+  Sparkles,
+  RefreshCw
 } from "lucide-react";
 
 const moodOptions = [
@@ -35,40 +37,27 @@ const interestOptions = [
   "Technology", "Photography", "Writing", "Meditation", "Gaming"
 ];
 
-// Sample user activity data
-const userActivity = {
-  likedPosts: [
-    { id: 1, author: "Starlight Soul", avatar: "⭐", content: "Finding peace in the small moments...", gradient: "from-teal-400 to-blue-500", emoji: "🧘" },
-    { id: 2, author: "Dreamy Artist", avatar: "🎨", content: "The AI understood exactly what I was feeling!", gradient: "from-yellow-400 to-pink-500", emoji: "🎨" },
-  ],
-  savedPosts: [
-    { id: 1, author: "Starlight Soul", avatar: "⭐", content: "Finding peace in the small moments...", gradient: "from-teal-400 to-blue-500", emoji: "🧘" },
-    { id: 3, author: "Luna Dreams", avatar: "🌙", content: "Just created this amazing sunset visualization!", gradient: "from-orange-400 to-purple-600", emoji: "🌅" },
-  ],
-  commentedPosts: [
-    { id: 1, author: "Cosmic Creator", avatar: "🌌", content: "My DreamBoard is coming to life!", gradient: "from-purple-500 to-red-500", emoji: "🎯", myComment: "This is so inspiring!" },
-  ],
-  sharedPosts: [
-    { id: 1, author: "Luna Dreams", avatar: "🌙", content: "Just created this amazing sunset visualization!", gradient: "from-orange-400 to-purple-600", emoji: "🌅" },
-  ],
-  dreams: [
-    { id: 1, title: "Learn to meditate daily", emoji: "🧘", progress: 75, color: "from-teal-500 to-emerald-500" },
-    { id: 2, title: "Create 100 AI artworks", emoji: "🎨", progress: 90, color: "from-orange-400 to-pink-500" },
-    { id: 3, title: "Read 50 books this year", emoji: "📚", progress: 100, color: "from-amber-400 to-orange-500" },
-  ],
-};
-
 const Profile = () => {
-  const { user, profile, updateProfile, loading } = useAuth();
+  const { user, profile, updateProfile, loading: authLoading } = useAuth();
+  const { likedPosts, savedPosts, commentedPosts, sharedPosts, dreams, loading: activityLoading, refresh } = useUserActivity();
   const { toast } = useToast();
   const [saving, setSaving] = useState(false);
-  const [displayName, setDisplayName] = useState(profile?.display_name || "");
-  const [bio, setBio] = useState(profile?.bio || "");
-  const [moodPreference, setMoodPreference] = useState(profile?.mood_preference || "calm");
-  const [interests, setInterests] = useState<string[]>(profile?.interests || []);
+  const [displayName, setDisplayName] = useState("");
+  const [bio, setBio] = useState("");
+  const [moodPreference, setMoodPreference] = useState("calm");
+  const [interests, setInterests] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState("profile");
 
-  if (loading) {
+  useEffect(() => {
+    if (profile) {
+      setDisplayName(profile.display_name || "");
+      setBio(profile.bio || "");
+      setMoodPreference(profile.mood_preference || "calm");
+      setInterests(profile.interests || []);
+    }
+  }, [profile]);
+
+  if (authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
@@ -112,13 +101,15 @@ const Profile = () => {
     >
       <div className="flex items-center gap-3 mb-3">
         <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center text-lg">
-          {post.avatar}
+          {post.author_avatar}
         </div>
-        <span className="font-medium">{post.author}</span>
+        <span className="font-medium">{post.author_name}</span>
       </div>
-      <div className={`aspect-video rounded-lg bg-gradient-to-br ${post.gradient} flex items-center justify-center mb-3`}>
-        <span className="text-4xl">{post.emoji}</span>
-      </div>
+      {post.image_gradient && post.image_emoji && (
+        <div className={`aspect-video rounded-lg bg-gradient-to-br ${post.image_gradient} flex items-center justify-center mb-3`}>
+          <span className="text-4xl">{post.image_emoji}</span>
+        </div>
+      )}
       <p className="text-sm text-muted-foreground line-clamp-2">{post.content}</p>
       {type === "commented" && post.myComment && (
         <div className="mt-2 p-2 rounded-lg bg-primary/10 border border-primary/20">
@@ -299,95 +290,116 @@ const Profile = () => {
                 animate={{ opacity: 1, y: 0 }}
                 className="space-y-8"
               >
-                {/* Liked Posts */}
-                <div className="glass-card rounded-2xl p-6 border border-white/10">
-                  <div className="flex items-center gap-2 mb-4">
-                    <Heart className="w-5 h-5 text-accent" />
-                    <h3 className="font-serif text-lg font-semibold">Liked Posts</h3>
-                    <span className="text-sm text-muted-foreground ml-auto">{userActivity.likedPosts.length}</span>
-                  </div>
-                  {userActivity.likedPosts.length > 0 ? (
-                    <div className="grid sm:grid-cols-2 gap-4">
-                      {userActivity.likedPosts.map((post) => (
-                        <PostCard key={post.id} post={post} type="liked" />
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-muted-foreground text-center py-8">No liked posts yet</p>
-                  )}
+                {/* Refresh Button */}
+                <div className="flex justify-end">
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    onClick={refresh}
+                    disabled={activityLoading}
+                  >
+                    <RefreshCw className={`w-4 h-4 mr-2 ${activityLoading ? 'animate-spin' : ''}`} />
+                    Refresh
+                  </Button>
                 </div>
 
-                {/* Saved Posts */}
-                <div className="glass-card rounded-2xl p-6 border border-white/10">
-                  <div className="flex items-center gap-2 mb-4">
-                    <Bookmark className="w-5 h-5 text-primary" />
-                    <h3 className="font-serif text-lg font-semibold">Saved Posts</h3>
-                    <span className="text-sm text-muted-foreground ml-auto">{userActivity.savedPosts.length}</span>
+                {activityLoading ? (
+                  <div className="flex items-center justify-center py-12">
+                    <Loader2 className="w-8 h-8 animate-spin text-primary" />
                   </div>
-                  {userActivity.savedPosts.length > 0 ? (
-                    <div className="grid sm:grid-cols-2 gap-4">
-                      {userActivity.savedPosts.map((post) => (
-                        <PostCard key={post.id} post={post} type="saved" />
-                      ))}
+                ) : (
+                  <>
+                    {/* Liked Posts */}
+                    <div className="glass-card rounded-2xl p-6 border border-white/10">
+                      <div className="flex items-center gap-2 mb-4">
+                        <Heart className="w-5 h-5 text-accent" />
+                        <h3 className="font-serif text-lg font-semibold">Liked Posts</h3>
+                        <span className="text-sm text-muted-foreground ml-auto">{likedPosts.length}</span>
+                      </div>
+                      {likedPosts.length > 0 ? (
+                        <div className="grid sm:grid-cols-2 gap-4">
+                          {likedPosts.map((post) => (
+                            <PostCard key={post.id} post={post} type="liked" />
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-muted-foreground text-center py-8">No liked posts yet. Start exploring the feed! 💜</p>
+                      )}
                     </div>
-                  ) : (
-                    <p className="text-muted-foreground text-center py-8">No saved posts yet</p>
-                  )}
-                </div>
 
-                {/* Commented Posts */}
-                <div className="glass-card rounded-2xl p-6 border border-white/10">
-                  <div className="flex items-center gap-2 mb-4">
-                    <MessageCircle className="w-5 h-5 text-secondary" />
-                    <h3 className="font-serif text-lg font-semibold">Commented Posts</h3>
-                    <span className="text-sm text-muted-foreground ml-auto">{userActivity.commentedPosts.length}</span>
-                  </div>
-                  {userActivity.commentedPosts.length > 0 ? (
-                    <div className="grid sm:grid-cols-2 gap-4">
-                      {userActivity.commentedPosts.map((post) => (
-                        <PostCard key={post.id} post={post} type="commented" />
-                      ))}
+                    {/* Saved Posts */}
+                    <div className="glass-card rounded-2xl p-6 border border-white/10">
+                      <div className="flex items-center gap-2 mb-4">
+                        <Bookmark className="w-5 h-5 text-primary" />
+                        <h3 className="font-serif text-lg font-semibold">Saved Posts</h3>
+                        <span className="text-sm text-muted-foreground ml-auto">{savedPosts.length}</span>
+                      </div>
+                      {savedPosts.length > 0 ? (
+                        <div className="grid sm:grid-cols-2 gap-4">
+                          {savedPosts.map((post) => (
+                            <PostCard key={post.id} post={post} type="saved" />
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-muted-foreground text-center py-8">No saved posts yet. Bookmark posts to find them here! 📌</p>
+                      )}
                     </div>
-                  ) : (
-                    <p className="text-muted-foreground text-center py-8">No commented posts yet</p>
-                  )}
-                </div>
 
-                {/* Shared Posts */}
-                <div className="glass-card rounded-2xl p-6 border border-white/10">
-                  <div className="flex items-center gap-2 mb-4">
-                    <Share2 className="w-5 h-5 text-emerald-500" />
-                    <h3 className="font-serif text-lg font-semibold">Shared Posts</h3>
-                    <span className="text-sm text-muted-foreground ml-auto">{userActivity.sharedPosts.length}</span>
-                  </div>
-                  {userActivity.sharedPosts.length > 0 ? (
-                    <div className="grid sm:grid-cols-2 gap-4">
-                      {userActivity.sharedPosts.map((post) => (
-                        <PostCard key={post.id} post={post} type="shared" />
-                      ))}
+                    {/* Commented Posts */}
+                    <div className="glass-card rounded-2xl p-6 border border-white/10">
+                      <div className="flex items-center gap-2 mb-4">
+                        <MessageCircle className="w-5 h-5 text-secondary" />
+                        <h3 className="font-serif text-lg font-semibold">Commented Posts</h3>
+                        <span className="text-sm text-muted-foreground ml-auto">{commentedPosts.length}</span>
+                      </div>
+                      {commentedPosts.length > 0 ? (
+                        <div className="grid sm:grid-cols-2 gap-4">
+                          {commentedPosts.map((post) => (
+                            <PostCard key={post.id} post={post} type="commented" />
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-muted-foreground text-center py-8">No commented posts yet. Join the conversation! 💬</p>
+                      )}
                     </div>
-                  ) : (
-                    <p className="text-muted-foreground text-center py-8">No shared posts yet</p>
-                  )}
-                </div>
 
-                {/* My Dreams */}
-                <div className="glass-card rounded-2xl p-6 border border-white/10">
-                  <div className="flex items-center gap-2 mb-4">
-                    <Target className="w-5 h-5 text-amber-500" />
-                    <h3 className="font-serif text-lg font-semibold">My Dreams</h3>
-                    <span className="text-sm text-muted-foreground ml-auto">{userActivity.dreams.length}</span>
-                  </div>
-                  {userActivity.dreams.length > 0 ? (
-                    <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                      {userActivity.dreams.map((dream) => (
-                        <DreamCard key={dream.id} dream={dream} />
-                      ))}
+                    {/* Shared Posts */}
+                    <div className="glass-card rounded-2xl p-6 border border-white/10">
+                      <div className="flex items-center gap-2 mb-4">
+                        <Share2 className="w-5 h-5 text-emerald-500" />
+                        <h3 className="font-serif text-lg font-semibold">Shared Posts</h3>
+                        <span className="text-sm text-muted-foreground ml-auto">{sharedPosts.length}</span>
+                      </div>
+                      {sharedPosts.length > 0 ? (
+                        <div className="grid sm:grid-cols-2 gap-4">
+                          {sharedPosts.map((post) => (
+                            <PostCard key={post.id} post={post} type="shared" />
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-muted-foreground text-center py-8">No shared posts yet. Share something inspiring! 🔗</p>
+                      )}
                     </div>
-                  ) : (
-                    <p className="text-muted-foreground text-center py-8">No dreams added yet</p>
-                  )}
-                </div>
+
+                    {/* My Dreams */}
+                    <div className="glass-card rounded-2xl p-6 border border-white/10">
+                      <div className="flex items-center gap-2 mb-4">
+                        <Target className="w-5 h-5 text-amber-500" />
+                        <h3 className="font-serif text-lg font-semibold">My Dreams</h3>
+                        <span className="text-sm text-muted-foreground ml-auto">{dreams.length}</span>
+                      </div>
+                      {dreams.length > 0 ? (
+                        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                          {dreams.map((dream) => (
+                            <DreamCard key={dream.id} dream={dream} />
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-muted-foreground text-center py-8">No dreams added yet. Create your first dream on the DreamBoard! 🎯</p>
+                      )}
+                    </div>
+                  </>
+                )}
               </motion.div>
             </TabsContent>
           </Tabs>

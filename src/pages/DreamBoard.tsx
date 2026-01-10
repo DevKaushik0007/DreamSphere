@@ -1,102 +1,250 @@
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { motion } from "framer-motion";
 import { Navbar } from "@/components/layout/Navbar";
 import { BackgroundOrbs } from "@/components/layout/BackgroundOrbs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
+import { useAuth } from "@/contexts/AuthContext";
+import { supabase } from "@/integrations/supabase/client";
 import { 
   Target, 
   Plus, 
-  Sparkles,
   Check,
-  Star,
   Trash2,
   Wand2,
   ChevronUp,
   ChevronDown,
-  RotateCcw
+  RotateCcw,
+  Loader2
 } from "lucide-react";
 
 interface DreamGoal {
-  id: number;
+  id: string;
+  user_id: string;
   title: string;
-  category: string;
-  progress: number;
+  description: string | null;
   emoji: string;
   color: string;
-  completed: boolean;
+  progress: number;
+  target_date: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
-const sampleGoals: DreamGoal[] = [
-  { id: 1, title: "Learn to meditate daily", category: "Wellness", progress: 75, emoji: "🧘", color: "from-teal-500 to-emerald-500", completed: false },
-  { id: 2, title: "Write 1000 journal entries", category: "Growth", progress: 40, emoji: "📝", color: "from-purple-500 to-pink-500", completed: false },
-  { id: 3, title: "Create 100 AI artworks", category: "Creativity", progress: 90, emoji: "🎨", color: "from-orange-400 to-pink-500", completed: false },
-  { id: 4, title: "Build meaningful connections", category: "Social", progress: 60, emoji: "🤝", color: "from-blue-500 to-purple-500", completed: false },
-  { id: 5, title: "Read 50 books this year", category: "Learning", progress: 100, emoji: "📚", color: "from-amber-400 to-orange-500", completed: true },
-  { id: 6, title: "Practice gratitude daily", category: "Mindfulness", progress: 85, emoji: "🙏", color: "from-pink-500 to-rose-500", completed: false },
+// Sample goals for demo users
+const sampleGoals = [
+  { id: "sample-1", title: "Learn to meditate daily", category: "Wellness", progress: 75, emoji: "🧘", color: "from-teal-500 to-emerald-500" },
+  { id: "sample-2", title: "Write 1000 journal entries", category: "Growth", progress: 40, emoji: "📝", color: "from-purple-500 to-pink-500" },
+  { id: "sample-3", title: "Create 100 AI artworks", category: "Creativity", progress: 90, emoji: "🎨", color: "from-orange-400 to-pink-500" },
 ];
 
-const categories = ["All", "Wellness", "Growth", "Creativity", "Social", "Learning", "Mindfulness"];
+const colorOptions = [
+  "from-teal-500 to-emerald-500",
+  "from-purple-500 to-pink-500",
+  "from-orange-400 to-pink-500",
+  "from-blue-500 to-purple-500",
+  "from-amber-400 to-orange-500",
+  "from-pink-500 to-rose-500",
+];
+
+const emojiOptions = ["🧘", "📝", "🎨", "🤝", "📚", "🙏", "✨", "🎯", "🚀", "💪"];
 
 const DreamBoard = () => {
-  const [goals, setGoals] = useState<DreamGoal[]>(sampleGoals);
+  const { user } = useAuth();
+  const [goals, setGoals] = useState<DreamGoal[]>([]);
+  const [loading, setLoading] = useState(true);
   const [newGoal, setNewGoal] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("All");
   const [isAddingGoal, setIsAddingGoal] = useState(false);
+  const [saving, setSaving] = useState(false);
 
-  const filteredGoals = selectedCategory === "All" 
-    ? goals 
-    : goals.filter(g => g.category === selectedCategory);
+  const fetchDreams = useCallback(async () => {
+    if (!user) {
+      // Show sample goals for demo
+      setGoals(sampleGoals.map((g) => ({
+        ...g,
+        user_id: "demo",
+        description: null,
+        target_date: null,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })));
+      setLoading(false);
+      return;
+    }
 
-  const completedCount = goals.filter(g => g.completed).length;
-  const totalProgress = Math.round(goals.reduce((acc, g) => acc + g.progress, 0) / goals.length);
+    try {
+      const { data, error } = await supabase
+        .from("dreams")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false });
 
-  const updateProgress = (goalId: number, change: number) => {
-    setGoals(goals.map(goal => {
-      if (goal.id === goalId) {
-        const newProgress = Math.max(0, Math.min(100, goal.progress + change));
-        const completed = newProgress === 100;
-        if (completed && !goal.completed) {
-          toast.success(`🎉 Congratulations! "${goal.title}" achieved!`);
-        }
-        return { ...goal, progress: newProgress, completed };
+      if (error) throw error;
+      setGoals(data || []);
+    } catch (error) {
+      console.error("Error fetching dreams:", error);
+      toast.error("Failed to load dreams");
+    } finally {
+      setLoading(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    fetchDreams();
+  }, [fetchDreams]);
+
+  const completedCount = goals.filter((g) => g.progress === 100).length;
+  const totalProgress = goals.length > 0 
+    ? Math.round(goals.reduce((acc, g) => acc + g.progress, 0) / goals.length)
+    : 0;
+
+  const updateProgress = async (goalId: string, change: number) => {
+    if (!user || goalId.startsWith("sample-")) {
+      toast.info("Please sign in to track your progress");
+      return;
+    }
+
+    const goal = goals.find((g) => g.id === goalId);
+    if (!goal) return;
+
+    const newProgress = Math.max(0, Math.min(100, goal.progress + change));
+
+    // Optimistic update
+    setGoals((prev) =>
+      prev.map((g) => (g.id === goalId ? { ...g, progress: newProgress } : g))
+    );
+
+    try {
+      const { error } = await supabase
+        .from("dreams")
+        .update({ progress: newProgress })
+        .eq("id", goalId);
+
+      if (error) throw error;
+
+      if (newProgress === 100 && goal.progress < 100) {
+        toast.success(`🎉 Congratulations! "${goal.title}" achieved!`);
       }
-      return goal;
-    }));
+    } catch (error) {
+      // Revert on error
+      setGoals((prev) =>
+        prev.map((g) => (g.id === goalId ? { ...g, progress: goal.progress } : g))
+      );
+      console.error("Error updating progress:", error);
+      toast.error("Failed to update progress");
+    }
   };
 
-  const resetProgress = (goalId: number) => {
-    setGoals(goals.map(goal => 
-      goal.id === goalId 
-        ? { ...goal, progress: 0, completed: false }
-        : goal
-    ));
-    toast.info("Progress reset to 0%");
+  const resetProgress = async (goalId: string) => {
+    if (!user || goalId.startsWith("sample-")) {
+      toast.info("Please sign in to track your progress");
+      return;
+    }
+
+    const goal = goals.find((g) => g.id === goalId);
+    if (!goal) return;
+
+    // Optimistic update
+    setGoals((prev) =>
+      prev.map((g) => (g.id === goalId ? { ...g, progress: 0 } : g))
+    );
+
+    try {
+      const { error } = await supabase
+        .from("dreams")
+        .update({ progress: 0 })
+        .eq("id", goalId);
+
+      if (error) throw error;
+      toast.info("Progress reset to 0%");
+    } catch (error) {
+      // Revert on error
+      setGoals((prev) =>
+        prev.map((g) => (g.id === goalId ? { ...g, progress: goal.progress } : g))
+      );
+      console.error("Error resetting progress:", error);
+      toast.error("Failed to reset progress");
+    }
   };
 
-  const deleteGoal = (goalId: number) => {
-    setGoals(goals.filter(g => g.id !== goalId));
-    toast.success("Dream removed");
+  const deleteGoal = async (goalId: string) => {
+    if (!user || goalId.startsWith("sample-")) {
+      toast.info("Please sign in to manage your dreams");
+      return;
+    }
+
+    const goal = goals.find((g) => g.id === goalId);
+    if (!goal) return;
+
+    // Optimistic update
+    setGoals((prev) => prev.filter((g) => g.id !== goalId));
+
+    try {
+      const { error } = await supabase.from("dreams").delete().eq("id", goalId);
+
+      if (error) throw error;
+      toast.success("Dream removed");
+    } catch (error) {
+      // Revert on error
+      setGoals((prev) => [...prev, goal]);
+      console.error("Error deleting dream:", error);
+      toast.error("Failed to delete dream");
+    }
   };
 
-  const addNewGoal = () => {
-    if (newGoal.trim()) {
-      const newDream: DreamGoal = {
-        id: Date.now(),
-        title: newGoal,
-        category: "Growth",
-        progress: 0,
-        emoji: "✨",
-        color: "from-purple-500 to-pink-500",
-        completed: false,
-      };
-      setGoals([...goals, newDream]);
+  const addNewGoal = async () => {
+    if (!newGoal.trim()) return;
+
+    if (!user) {
+      toast.error("Please sign in to add dreams");
+      return;
+    }
+
+    setSaving(true);
+    const randomColor = colorOptions[Math.floor(Math.random() * colorOptions.length)];
+    const randomEmoji = emojiOptions[Math.floor(Math.random() * emojiOptions.length)];
+
+    const newDream = {
+      user_id: user.id,
+      title: newGoal,
+      emoji: randomEmoji,
+      color: randomColor,
+      progress: 0,
+    };
+
+    try {
+      const { data, error } = await supabase
+        .from("dreams")
+        .insert(newDream)
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      setGoals((prev) => [data, ...prev]);
       setNewGoal("");
       setIsAddingGoal(false);
       toast.success("New dream added! 🌟");
+    } catch (error) {
+      console.error("Error adding dream:", error);
+      toast.error("Failed to add dream");
+    } finally {
+      setSaving(false);
     }
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen relative">
+        <BackgroundOrbs />
+        <Navbar />
+        <div className="pt-24 flex items-center justify-center">
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen relative">
@@ -144,28 +292,23 @@ const DreamBoard = () => {
             </div>
           </motion.div>
 
-          {/* Category Filter */}
+          {/* Add Goal Button */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2 }}
-            className="flex flex-wrap items-center gap-2 mb-8"
+            className="flex justify-end mb-8"
           >
-            {categories.map((cat) => (
-              <Button
-                key={cat}
-                variant={selectedCategory === cat ? "dream" : "glass"}
-                size="sm"
-                onClick={() => setSelectedCategory(cat)}
-              >
-                {cat}
-              </Button>
-            ))}
-            <div className="flex-1" />
             <Button 
               variant="aurora" 
               size="sm"
-              onClick={() => setIsAddingGoal(true)}
+              onClick={() => {
+                if (!user) {
+                  toast.error("Please sign in to add dreams");
+                  return;
+                }
+                setIsAddingGoal(true);
+              }}
             >
               <Plus className="w-4 h-4" />
               Add Dream
@@ -187,12 +330,17 @@ const DreamBoard = () => {
                   placeholder="What's your next dream?"
                   className="flex-1 bg-muted/50 border-white/10"
                   onKeyDown={(e) => e.key === "Enter" && addNewGoal()}
+                  disabled={saving}
                 />
-                <Button variant="dream" onClick={addNewGoal}>
-                  <Wand2 className="w-4 h-4" />
+                <Button variant="dream" onClick={addNewGoal} disabled={saving}>
+                  {saving ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Wand2 className="w-4 h-4" />
+                  )}
                   Create
                 </Button>
-                <Button variant="ghost" onClick={() => setIsAddingGoal(false)}>
+                <Button variant="ghost" onClick={() => setIsAddingGoal(false)} disabled={saving}>
                   Cancel
                 </Button>
               </div>
@@ -201,16 +349,16 @@ const DreamBoard = () => {
 
           {/* Goals Grid */}
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredGoals.map((goal, index) => (
+            {goals.map((goal, index) => (
               <motion.div
                 key={goal.id}
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.1 * index }}
+                transition={{ delay: 0.1 * Math.min(index, 5) }}
                 whileHover={{ y: -5, scale: 1.02 }}
                 className="group"
               >
-                <div className={`glass-card rounded-2xl p-6 border border-white/10 hover:border-primary/30 transition-all relative overflow-hidden ${goal.completed ? 'opacity-75' : ''}`}>
+                <div className={`glass-card rounded-2xl p-6 border border-white/10 hover:border-primary/30 transition-all relative overflow-hidden ${goal.progress === 100 ? 'opacity-75' : ''}`}>
                   {/* Background gradient */}
                   <div className={`absolute inset-0 bg-gradient-to-br ${goal.color} opacity-5 group-hover:opacity-10 transition-opacity`} />
                   
@@ -221,7 +369,7 @@ const DreamBoard = () => {
                         {goal.emoji}
                       </div>
                       <div className="flex items-center gap-2">
-                        {goal.completed && (
+                        {goal.progress === 100 && (
                           <div className="w-6 h-6 rounded-full bg-emerald-500 flex items-center justify-center">
                             <Check className="w-4 h-4 text-white" />
                           </div>
@@ -238,7 +386,6 @@ const DreamBoard = () => {
                     </div>
 
                     {/* Content */}
-                    <span className="text-xs text-muted-foreground uppercase tracking-wider">{goal.category}</span>
                     <h3 className="font-serif text-lg font-semibold mt-1 mb-4">{goal.title}</h3>
 
                     {/* Progress */}
@@ -251,7 +398,7 @@ const DreamBoard = () => {
                         <motion.div
                           initial={{ width: 0 }}
                           animate={{ width: `${goal.progress}%` }}
-                          transition={{ duration: 1, delay: 0.2 * index }}
+                          transition={{ duration: 1, delay: 0.2 * Math.min(index, 5) }}
                           className={`h-full rounded-full bg-gradient-to-r ${goal.color}`}
                         />
                       </div>
@@ -306,7 +453,13 @@ const DreamBoard = () => {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.3 }}
               whileHover={{ scale: 1.02 }}
-              onClick={() => setIsAddingGoal(true)}
+              onClick={() => {
+                if (!user) {
+                  toast.error("Please sign in to add dreams");
+                  return;
+                }
+                setIsAddingGoal(true);
+              }}
               className="cursor-pointer"
             >
               <div className="glass-card rounded-2xl p-6 border-2 border-dashed border-white/20 hover:border-primary/50 transition-all h-full min-h-[200px] flex flex-col items-center justify-center text-center">
