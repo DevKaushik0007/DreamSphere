@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
 import { z } from "zod";
 import { 
   Sparkles, 
@@ -16,8 +17,10 @@ import {
   Eye,
   EyeOff,
   ArrowRight,
+  ArrowLeft,
   Check,
-  Loader2
+  Loader2,
+  CheckCircle
 } from "lucide-react";
 
 const emailSchema = z.string().email("Please enter a valid email address");
@@ -32,12 +35,13 @@ const benefits = [
 ];
 
 const Auth = () => {
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [mode, setMode] = useState<"login" | "signup" | "forgot">("login");
   const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [resetEmailSent, setResetEmailSent] = useState(false);
   const [errors, setErrors] = useState<{ name?: string; email?: string; password?: string }>({});
 
   const { signIn, signUp, user } = useAuth();
@@ -66,17 +70,56 @@ const Auth = () => {
       newErrors.email = emailResult.error.errors[0].message;
     }
     
-    const passwordResult = passwordSchema.safeParse(password);
-    if (!passwordResult.success) {
-      newErrors.password = passwordResult.error.errors[0].message;
+    if (mode !== "forgot") {
+      const passwordResult = passwordSchema.safeParse(password);
+      if (!passwordResult.success) {
+        newErrors.password = passwordResult.error.errors[0].message;
+      }
     }
     
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
+  const handleForgotPassword = async () => {
+    const emailResult = emailSchema.safeParse(email);
+    if (!emailResult.success) {
+      setErrors({ email: emailResult.error.errors[0].message });
+      return;
+    }
+    
+    setIsSubmitting(true);
+    
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      
+      if (error) {
+        toast({
+          title: "Error sending reset email",
+          description: error.message,
+          variant: "destructive",
+        });
+      } else {
+        setResetEmailSent(true);
+        toast({
+          title: "Reset email sent!",
+          description: "Check your inbox for the password reset link.",
+        });
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    
+    if (mode === "forgot") {
+      await handleForgotPassword();
+      return;
+    }
     
     if (!validateForm()) return;
     
@@ -136,8 +179,13 @@ const Auth = () => {
   };
 
   const toggleMode = () => {
-    setMode(mode === "login" ? "signup" : "login");
+    if (mode === "forgot") {
+      setMode("login");
+    } else {
+      setMode(mode === "login" ? "signup" : "login");
+    }
     setErrors({});
+    setResetEmailSent(false);
   };
 
   return (
@@ -169,12 +217,14 @@ const Auth = () => {
             >
               <div className="text-center mb-8">
                 <h1 className="font-serif text-3xl font-bold mb-2">
-                  {mode === "login" ? "Welcome Back" : "Start Dreaming"}
+                  {mode === "login" ? "Welcome Back" : mode === "signup" ? "Start Dreaming" : "Reset Password"}
                 </h1>
                 <p className="text-muted-foreground">
                   {mode === "login" 
                     ? "Enter your dreams, we've missed you" 
-                    : "Create your free account and unlock your creativity"
+                    : mode === "signup"
+                    ? "Create your free account and unlock your creativity"
+                    : "Enter your email and we'll send you a reset link"
                   }
                 </p>
               </div>
@@ -199,118 +249,154 @@ const Auth = () => {
                 </div>
               )}
 
-              <form onSubmit={handleSubmit} className="space-y-5">
-                {/* Name (signup only) */}
-                {mode === "signup" && (
+              {/* Reset Email Sent Success */}
+              {mode === "forgot" && resetEmailSent ? (
+                <div className="text-center py-4">
+                  <motion.div
+                    initial={{ scale: 0 }}
+                    animate={{ scale: 1 }}
+                    transition={{ type: "spring", stiffness: 200, damping: 15 }}
+                  >
+                    <CheckCircle className="w-16 h-16 text-green-500 mx-auto mb-4" />
+                  </motion.div>
+                  <h2 className="font-serif text-xl font-bold mb-2">Check Your Email</h2>
+                  <p className="text-muted-foreground mb-6">
+                    We've sent a password reset link to <span className="text-primary">{email}</span>
+                  </p>
+                  <Button 
+                    variant="ghost" 
+                    onClick={() => {
+                      setMode("login");
+                      setResetEmailSent(false);
+                    }}
+                    className="gap-2"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    Back to login
+                  </Button>
+                </div>
+              ) : (
+                <form onSubmit={handleSubmit} className="space-y-5">
+                  {/* Name (signup only) */}
+                  {mode === "signup" && (
+                    <div className="space-y-2">
+                      <Label htmlFor="name">Display Name</Label>
+                      <div className="relative">
+                        <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                        <Input
+                          id="name"
+                          type="text"
+                          placeholder="Luna Dreams"
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                          className={`pl-10 bg-muted/50 border-white/10 focus:border-primary/50 ${errors.name ? 'border-destructive' : ''}`}
+                        />
+                      </div>
+                      {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
+                    </div>
+                  )}
+
+                  {/* Email */}
                   <div className="space-y-2">
-                    <Label htmlFor="name">Display Name</Label>
+                    <Label htmlFor="email">Email</Label>
                     <div className="relative">
-                      <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                      <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
                       <Input
-                        id="name"
-                        type="text"
-                        placeholder="Luna Dreams"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        className={`pl-10 bg-muted/50 border-white/10 focus:border-primary/50 ${errors.name ? 'border-destructive' : ''}`}
+                        id="email"
+                        type="email"
+                        placeholder="dreamer@example.com"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        className={`pl-10 bg-muted/50 border-white/10 focus:border-primary/50 ${errors.email ? 'border-destructive' : ''}`}
                       />
                     </div>
-                    {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
+                    {errors.email && <p className="text-xs text-destructive">{errors.email}</p>}
                   </div>
-                )}
 
-                {/* Email */}
-                <div className="space-y-2">
-                  <Label htmlFor="email">Email</Label>
-                  <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
-                    <Input
-                      id="email"
-                      type="email"
-                      placeholder="dreamer@example.com"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className={`pl-10 bg-muted/50 border-white/10 focus:border-primary/50 ${errors.email ? 'border-destructive' : ''}`}
-                    />
-                  </div>
-                  {errors.email && <p className="text-xs text-destructive">{errors.email}</p>}
-                </div>
-
-                {/* Password */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <Label htmlFor="password">Password</Label>
-                    {mode === "login" && (
-                      <button type="button" className="text-sm text-primary hover:underline">
-                        Forgot password?
-                      </button>
-                    )}
-                  </div>
-                  <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
-                    <Input
-                      id="password"
-                      type={showPassword ? "text" : "password"}
-                      placeholder="••••••••"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className={`pl-10 pr-10 bg-muted/50 border-white/10 focus:border-primary/50 ${errors.password ? 'border-destructive' : ''}`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                    >
-                      {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                    </button>
-                  </div>
-                  {errors.password && <p className="text-xs text-destructive">{errors.password}</p>}
-                  {mode === "signup" && !errors.password && (
-                    <p className="text-xs text-muted-foreground">Minimum 8 characters</p>
+                  {/* Password (not for forgot mode) */}
+                  {mode !== "forgot" && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <Label htmlFor="password">Password</Label>
+                        {mode === "login" && (
+                          <button 
+                            type="button" 
+                            className="text-sm text-primary hover:underline"
+                            onClick={() => setMode("forgot")}
+                          >
+                            Forgot password?
+                          </button>
+                        )}
+                      </div>
+                      <div className="relative">
+                        <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                        <Input
+                          id="password"
+                          type={showPassword ? "text" : "password"}
+                          placeholder="••••••••"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          className={`pl-10 pr-10 bg-muted/50 border-white/10 focus:border-primary/50 ${errors.password ? 'border-destructive' : ''}`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword(!showPassword)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                        >
+                          {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                        </button>
+                      </div>
+                      {errors.password && <p className="text-xs text-destructive">{errors.password}</p>}
+                      {mode === "signup" && !errors.password && (
+                        <p className="text-xs text-muted-foreground">Minimum 8 characters</p>
+                      )}
+                    </div>
                   )}
-                </div>
 
-                <Button 
-                  type="submit" 
-                  variant="dream" 
-                  size="lg" 
-                  className="w-full group"
-                  disabled={isSubmitting}
-                >
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                      {mode === "login" ? "Signing in..." : "Creating account..."}
-                    </>
-                  ) : (
-                    <>
-                      {mode === "login" ? "Sign In" : "Create Account"}
-                      <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-                    </>
-                  )}
-                </Button>
-
-                {mode === "signup" && (
-                  <p className="text-xs text-muted-foreground text-center">
-                    By signing up, you agree to our{" "}
-                    <Link to="/terms" className="text-primary hover:underline">Terms</Link>
-                    {" "}and{" "}
-                    <Link to="/privacy" className="text-primary hover:underline">Privacy Policy</Link>
-                  </p>
-                )}
-              </form>
-
-              <div className="mt-6 text-center">
-                <p className="text-muted-foreground">
-                  {mode === "login" ? "Don't have an account?" : "Already have an account?"}{" "}
-                  <button 
-                    onClick={toggleMode}
-                    className="text-primary hover:underline font-medium"
+                  <Button 
+                    type="submit" 
+                    variant="dream" 
+                    size="lg" 
+                    className="w-full group"
+                    disabled={isSubmitting}
                   >
-                    {mode === "login" ? "Create one" : "Sign in"}
-                  </button>
-                </p>
-              </div>
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 className="w-5 h-5 animate-spin" />
+                        {mode === "login" ? "Signing in..." : mode === "signup" ? "Creating account..." : "Sending reset link..."}
+                      </>
+                    ) : (
+                      <>
+                        {mode === "login" ? "Sign In" : mode === "signup" ? "Create Account" : "Send Reset Link"}
+                        <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+                      </>
+                    )}
+                  </Button>
+
+                  {mode === "signup" && (
+                    <p className="text-xs text-muted-foreground text-center">
+                      By signing up, you agree to our{" "}
+                      <Link to="/terms" className="text-primary hover:underline">Terms</Link>
+                      {" "}and{" "}
+                      <Link to="/privacy" className="text-primary hover:underline">Privacy Policy</Link>
+                    </p>
+                  )}
+                </form>
+              )}
+
+              {!resetEmailSent && (
+                <div className="mt-6 text-center">
+                  <p className="text-muted-foreground">
+                    {mode === "login" ? "Don't have an account?" : mode === "signup" ? "Already have an account?" : "Remember your password?"}{" "}
+                    <button 
+                      onClick={toggleMode}
+                      className="text-primary hover:underline font-medium"
+                    >
+                      {mode === "login" ? "Create one" : "Sign in"}
+                    </button>
+                  </p>
+                </div>
+              )}
             </motion.div>
           </AnimatePresence>
         </div>
