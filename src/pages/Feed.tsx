@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Navbar } from "@/components/layout/Navbar";
 import { BackgroundOrbs } from "@/components/layout/BackgroundOrbs";
@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { useFeed } from "@/hooks/useFeed";
+import { useFollows } from "@/hooks/useFollows";
+import { useMediaUpload } from "@/hooks/useMediaUpload";
 import { useAuth } from "@/contexts/AuthContext";
 import { 
   Users, 
@@ -20,7 +22,10 @@ import {
   Send,
   UserPlus,
   Check,
-  Loader2
+  Loader2,
+  Image,
+  Video,
+  X
 } from "lucide-react";
 import {
   Dialog,
@@ -29,13 +34,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-interface Creator {
-  id: number;
-  name: string;
-  emoji: string;
-  isFollowing: boolean;
-}
-
 const trendingTopics = [
   { name: "Mindfulness", count: "2.4k posts" },
   { name: "AI Art", count: "1.8k posts" },
@@ -43,16 +41,12 @@ const trendingTopics = [
   { name: "Dreams", count: "980 posts" },
 ];
 
-const initialCreators: Creator[] = [
-  { id: 1, name: "Blossom Artist", emoji: "🌸", isFollowing: false },
-  { id: 2, name: "Mystic Mind", emoji: "🔮", isFollowing: false },
-  { id: 3, name: "Cloud Dreamer", emoji: "☁️", isFollowing: false },
-];
-
 const Feed = () => {
   const { user } = useAuth();
   const { posts, loading, toggleLike, toggleSave, addComment, sharePost, createPost } = useFeed();
-  const [creators, setCreators] = useState<Creator[]>(initialCreators);
+  const { suggestedUsers, toggleFollow, loading: followsLoading } = useFollows();
+  const { uploading, uploadPostMedia } = useMediaUpload();
+  
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
   const [commentText, setCommentText] = useState("");
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
@@ -60,6 +54,9 @@ const Feed = () => {
   const [createPostOpen, setCreatePostOpen] = useState(false);
   const [newPostContent, setNewPostContent] = useState("");
   const [isCreating, setIsCreating] = useState(false);
+  const [selectedMedia, setSelectedMedia] = useState<{ file: File; preview: string; type: "image" | "video" } | null>(null);
+  
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const selectedPost = posts.find((p) => p.id === selectedPostId);
   const postToShare = posts.find((p) => p.id === sharePostId);
@@ -87,28 +84,62 @@ const Feed = () => {
     setCommentText("");
   };
 
-  const toggleFollow = (creatorId: number) => {
-    setCreators(creators.map(creator => {
-      if (creator.id === creatorId) {
-        const newFollowing = !creator.isFollowing;
-        toast.success(newFollowing ? `Following ${creator.name}! 🎉` : `Unfollowed ${creator.name}`);
-        return { ...creator, isFollowing: newFollowing };
-      }
-      return creator;
-    }));
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const isVideo = file.type.startsWith("video/");
+    const isImage = file.type.startsWith("image/");
+
+    if (!isVideo && !isImage) {
+      toast.error("Please select an image or video file");
+      return;
+    }
+
+    const preview = URL.createObjectURL(file);
+    setSelectedMedia({
+      file,
+      preview,
+      type: isVideo ? "video" : "image",
+    });
+  };
+
+  const removeSelectedMedia = () => {
+    if (selectedMedia) {
+      URL.revokeObjectURL(selectedMedia.preview);
+      setSelectedMedia(null);
+    }
   };
 
   const handleCreatePost = async () => {
-    if (!newPostContent.trim()) {
-      toast.error("Please write something to share");
+    if (!newPostContent.trim() && !selectedMedia) {
+      toast.error("Please write something or add media to share");
       return;
     }
 
     setIsCreating(true);
-    await createPost(newPostContent);
-    setNewPostContent("");
-    setCreatePostOpen(false);
-    setIsCreating(false);
+
+    try {
+      let mediaUrl: string | null = null;
+      let mediaType: string | null = null;
+
+      if (selectedMedia) {
+        const result = await uploadPostMedia(selectedMedia.file);
+        if (result) {
+          mediaUrl = result.url;
+          mediaType = result.type;
+        }
+      }
+
+      await createPost(newPostContent, mediaUrl, mediaType);
+      setNewPostContent("");
+      removeSelectedMedia();
+      setCreatePostOpen(false);
+    } catch (error) {
+      console.error("Error creating post:", error);
+    } finally {
+      setIsCreating(false);
+    }
   };
 
   const formatTimestamp = (dateString: string) => {
@@ -175,8 +206,12 @@ const Feed = () => {
                   {/* Post Header */}
                   <div className="p-4 flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center text-2xl">
-                        {post.author_avatar}
+                      <div className="w-12 h-12 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center text-2xl overflow-hidden">
+                        {post.author_avatar?.startsWith("http") ? (
+                          <img src={post.author_avatar} alt="" className="w-full h-full object-cover" />
+                        ) : (
+                          post.author_avatar
+                        )}
                       </div>
                       <div>
                         <h4 className="font-semibold">{post.author_name}</h4>
@@ -197,8 +232,22 @@ const Feed = () => {
                     <p className="text-foreground leading-relaxed">{post.content}</p>
                   </div>
 
-                  {/* Post Image */}
-                  {post.image_gradient && post.image_emoji && (
+                  {/* Post Media - prioritize uploaded media */}
+                  {post.media_url ? (
+                    post.media_type === "video" ? (
+                      <video 
+                        src={post.media_url} 
+                        controls 
+                        className="w-full max-h-[500px] object-contain bg-black/20"
+                      />
+                    ) : (
+                      <img 
+                        src={post.media_url} 
+                        alt="Post media" 
+                        className="w-full max-h-[500px] object-contain bg-black/10"
+                      />
+                    )
+                  ) : post.image_gradient && post.image_emoji ? (
                     <div className={`aspect-video bg-gradient-to-br ${post.image_gradient} flex items-center justify-center`}>
                       <motion.span 
                         className="text-8xl"
@@ -208,7 +257,7 @@ const Feed = () => {
                         {post.image_emoji}
                       </motion.span>
                     </div>
-                  )}
+                  ) : null}
 
                   {/* Post Actions */}
                   <div className="p-4 flex items-center justify-between border-t border-white/10">
@@ -270,40 +319,63 @@ const Feed = () => {
                 </div>
               </div>
 
-              {/* Suggested Creators */}
+              {/* Suggested Creators / People to Follow */}
               <div className="glass-card rounded-2xl p-6 border border-white/10">
                 <div className="flex items-center gap-2 mb-4">
                   <Sparkles className="w-5 h-5 text-accent" />
-                  <h3 className="font-serif text-lg font-semibold">Suggested Creators</h3>
+                  <h3 className="font-serif text-lg font-semibold">People to Follow</h3>
                 </div>
                 <div className="space-y-4">
-                  {creators.map((creator) => (
-                    <div key={creator.id} className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary/50 to-accent/50 flex items-center justify-center text-lg">
-                          {creator.emoji}
-                        </div>
-                        <span className="text-sm font-medium">{creator.name}</span>
-                      </div>
-                      <Button 
-                        variant={creator.isFollowing ? "default" : "outline"} 
-                        size="sm"
-                        onClick={() => toggleFollow(creator.id)}
-                      >
-                        {creator.isFollowing ? (
-                          <>
-                            <Check className="w-3 h-3 mr-1" />
-                            Following
-                          </>
-                        ) : (
-                          <>
-                            <UserPlus className="w-3 h-3 mr-1" />
-                            Follow
-                          </>
-                        )}
-                      </Button>
+                  {followsLoading ? (
+                    <div className="flex items-center justify-center py-4">
+                      <Loader2 className="w-5 h-5 animate-spin text-primary" />
                     </div>
-                  ))}
+                  ) : suggestedUsers.length > 0 ? (
+                    suggestedUsers.slice(0, 5).map((suggestedUser) => (
+                      <div key={suggestedUser.id} className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary/50 to-accent/50 flex items-center justify-center text-lg overflow-hidden">
+                            {suggestedUser.avatar_url ? (
+                              <img src={suggestedUser.avatar_url} alt="" className="w-full h-full object-cover" />
+                            ) : (
+                              suggestedUser.display_name?.[0]?.toUpperCase() || "?"
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <span className="text-sm font-medium truncate block">
+                              {suggestedUser.display_name || "Dreamer"}
+                            </span>
+                            {suggestedUser.bio && (
+                              <span className="text-xs text-muted-foreground truncate block">
+                                {suggestedUser.bio.slice(0, 30)}...
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <Button 
+                          variant={suggestedUser.isFollowing ? "default" : "outline"} 
+                          size="sm"
+                          onClick={() => toggleFollow(suggestedUser.user_id)}
+                        >
+                          {suggestedUser.isFollowing ? (
+                            <>
+                              <Check className="w-3 h-3 mr-1" />
+                              Following
+                            </>
+                          ) : (
+                            <>
+                              <UserPlus className="w-3 h-3 mr-1" />
+                              Follow
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-sm text-muted-foreground text-center py-2">
+                      No suggestions yet. Invite friends to join!
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -397,8 +469,13 @@ const Feed = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Create Post Dialog */}
-      <Dialog open={createPostOpen} onOpenChange={setCreatePostOpen}>
+      {/* Create Post Dialog with Media Upload */}
+      <Dialog open={createPostOpen} onOpenChange={(open) => {
+        if (!open) {
+          removeSelectedMedia();
+        }
+        setCreatePostOpen(open);
+      }}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -411,17 +488,74 @@ const Feed = () => {
               value={newPostContent}
               onChange={(e) => setNewPostContent(e.target.value)}
               placeholder="What's on your mind? Share your dreams, thoughts, or creations..."
-              className="min-h-[150px] resize-none"
+              className="min-h-[120px] resize-none"
             />
+
+            {/* Media Preview */}
+            {selectedMedia && (
+              <div className="relative rounded-lg overflow-hidden border border-white/10">
+                {selectedMedia.type === "video" ? (
+                  <video 
+                    src={selectedMedia.preview} 
+                    controls 
+                    className="w-full max-h-[200px] object-contain bg-black/20"
+                  />
+                ) : (
+                  <img 
+                    src={selectedMedia.preview} 
+                    alt="Preview" 
+                    className="w-full max-h-[200px] object-contain bg-black/10"
+                  />
+                )}
+                <button
+                  onClick={removeSelectedMedia}
+                  className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/60 flex items-center justify-center text-white hover:bg-black/80 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
+            {/* Media Upload Buttons */}
+            <div className="flex items-center gap-2 pt-2 border-t border-white/10">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*,video/*"
+                onChange={handleFileSelect}
+                className="hidden"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploading}
+              >
+                <Image className="w-4 h-4 mr-2" />
+                Photo
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploading}
+              >
+                <Video className="w-4 h-4 mr-2" />
+                Video
+              </Button>
+            </div>
+
             <Button 
               onClick={handleCreatePost} 
               className="w-full" 
-              disabled={isCreating}
+              disabled={isCreating || uploading}
             >
-              {isCreating ? (
+              {isCreating || uploading ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Sharing...
+                  {uploading ? "Uploading..." : "Sharing..."}
                 </>
               ) : (
                 <>
