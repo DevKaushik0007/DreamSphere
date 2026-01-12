@@ -22,6 +22,8 @@ interface FeedPost {
   content: string;
   image_gradient: string | null;
   image_emoji: string | null;
+  media_url: string | null;
+  media_type: string | null;
   created_at: string;
   likes: number;
   comments: Comment[];
@@ -40,6 +42,8 @@ const samplePosts = [
     content: "Just created this amazing sunset visualization! AI helped me turn my feelings into art. The process was so therapeutic 💜",
     image_gradient: "from-orange-400 via-pink-500 to-purple-600",
     image_emoji: "🌅",
+    media_url: null,
+    media_type: null,
     created_at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
   },
   {
@@ -51,6 +55,8 @@ const samplePosts = [
     content: "Finding peace in the small moments. Today's journal entry was all about gratitude and mindfulness. 🧘‍♀️",
     image_gradient: "from-teal-400 via-blue-500 to-purple-500",
     image_emoji: "🧘",
+    media_url: null,
+    media_type: null,
     created_at: new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString(),
   },
   {
@@ -62,6 +68,8 @@ const samplePosts = [
     content: "My DreamBoard is coming to life! Already achieved 3 goals this month. Never thought visualization could be this powerful! 🚀",
     image_gradient: "from-purple-500 via-pink-500 to-red-500",
     image_emoji: "🎯",
+    media_url: null,
+    media_type: null,
     created_at: new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString(),
   },
 ];
@@ -335,7 +343,11 @@ export const useFeed = () => {
     }
   };
 
-  const createPost = async (content: string) => {
+  const createPost = async (
+    content: string,
+    mediaUrl?: string | null,
+    mediaType?: string | null
+  ) => {
     if (!user || !profile) {
       toast.error("Please sign in to create a post");
       return;
@@ -350,14 +362,19 @@ export const useFeed = () => {
 
     const emojis = ["✨", "🌟", "💫", "🎯", "🚀"];
 
+    // Only use gradient/emoji if no media is uploaded
+    const hasMedia = mediaUrl && mediaType;
+
     const newPost = {
       user_id: user.id,
       author_name: profile.display_name || "You",
-      author_avatar: "🌟",
+      author_avatar: profile.avatar_url || "🌟",
       author_mood: profile.mood_preference || "Creative",
       content,
-      image_gradient: gradients[Math.floor(Math.random() * gradients.length)],
-      image_emoji: emojis[Math.floor(Math.random() * emojis.length)],
+      image_gradient: hasMedia ? null : gradients[Math.floor(Math.random() * gradients.length)],
+      image_emoji: hasMedia ? null : emojis[Math.floor(Math.random() * emojis.length)],
+      media_url: mediaUrl || null,
+      media_type: mediaType || null,
     };
 
     try {

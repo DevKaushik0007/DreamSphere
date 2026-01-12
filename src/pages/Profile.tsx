@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import { Navbar } from "@/components/layout/Navbar";
 import { BackgroundOrbs } from "@/components/layout/BackgroundOrbs";
@@ -8,6 +8,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/contexts/AuthContext";
 import { useUserActivity } from "@/hooks/useUserActivity";
+import { useMediaUpload } from "@/hooks/useMediaUpload";
+import { useFollows } from "@/hooks/useFollows";
 import { useToast } from "@/hooks/use-toast";
 import { Navigate } from "react-router-dom";
 import { 
@@ -21,7 +23,8 @@ import {
   Share2, 
   Target,
   Sparkles,
-  RefreshCw
+  RefreshCw,
+  Users
 } from "lucide-react";
 
 const moodOptions = [
@@ -40,6 +43,8 @@ const interestOptions = [
 const Profile = () => {
   const { user, profile, updateProfile, loading: authLoading } = useAuth();
   const { likedPosts, savedPosts, commentedPosts, sharedPosts, dreams, loading: activityLoading, refresh } = useUserActivity();
+  const { uploadAvatar, uploading: avatarUploading } = useMediaUpload();
+  const { followers, following } = useFollows();
   const { toast } = useToast();
   const [saving, setSaving] = useState(false);
   const [displayName, setDisplayName] = useState("");
@@ -47,6 +52,9 @@ const Profile = () => {
   const [moodPreference, setMoodPreference] = useState("calm");
   const [interests, setInterests] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState("profile");
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  
+  const avatarInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (profile) {
@@ -54,6 +62,7 @@ const Profile = () => {
       setBio(profile.bio || "");
       setMoodPreference(profile.mood_preference || "calm");
       setInterests(profile.interests || []);
+      setAvatarUrl(profile.avatar_url || null);
     }
   }, [profile]);
 
@@ -69,6 +78,18 @@ const Profile = () => {
     return <Navigate to="/auth" replace />;
   }
 
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const url = await uploadAvatar(file);
+    if (url) {
+      setAvatarUrl(url);
+      await updateProfile({ avatar_url: url });
+      toast({ title: "Profile photo updated! 📸" });
+    }
+  };
+
   const handleSave = async () => {
     setSaving(true);
     const { error } = await updateProfile({
@@ -76,6 +97,7 @@ const Profile = () => {
       bio,
       mood_preference: moodPreference,
       interests,
+      avatar_url: avatarUrl,
     });
     setSaving(false);
 
@@ -100,16 +122,26 @@ const Profile = () => {
       className="glass-card rounded-xl p-4 border border-white/10 hover:border-primary/30 transition-all"
     >
       <div className="flex items-center gap-3 mb-3">
-        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center text-lg">
-          {post.author_avatar}
+        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center text-lg overflow-hidden">
+          {post.author_avatar?.startsWith("http") ? (
+            <img src={post.author_avatar} alt="" className="w-full h-full object-cover" />
+          ) : (
+            post.author_avatar
+          )}
         </div>
         <span className="font-medium">{post.author_name}</span>
       </div>
-      {post.image_gradient && post.image_emoji && (
+      {post.media_url ? (
+        post.media_type === "video" ? (
+          <video src={post.media_url} className="w-full rounded-lg aspect-video object-cover mb-3" />
+        ) : (
+          <img src={post.media_url} alt="" className="w-full rounded-lg aspect-video object-cover mb-3" />
+        )
+      ) : post.image_gradient && post.image_emoji ? (
         <div className={`aspect-video rounded-lg bg-gradient-to-br ${post.image_gradient} flex items-center justify-center mb-3`}>
           <span className="text-4xl">{post.image_emoji}</span>
         </div>
-      )}
+      ) : null}
       <p className="text-sm text-muted-foreground line-clamp-2">{post.content}</p>
       {type === "commented" && post.myComment && (
         <div className="mt-2 p-2 rounded-lg bg-primary/10 border border-primary/20">
@@ -182,14 +214,45 @@ const Profile = () => {
                 {/* Avatar Section */}
                 <div className="flex flex-col items-center gap-4">
                   <div className="relative">
-                    <div className="w-24 h-24 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center text-3xl font-bold">
-                      {displayName?.[0]?.toUpperCase() || user.email?.[0]?.toUpperCase() || "?"}
+                    <div className="w-24 h-24 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center text-3xl font-bold overflow-hidden">
+                      {avatarUrl ? (
+                        <img src={avatarUrl} alt="Profile" className="w-full h-full object-cover" />
+                      ) : (
+                        displayName?.[0]?.toUpperCase() || user.email?.[0]?.toUpperCase() || "?"
+                      )}
                     </div>
-                    <button className="absolute bottom-0 right-0 w-8 h-8 bg-primary rounded-full flex items-center justify-center hover:bg-primary/80 transition-colors">
-                      <Camera className="w-4 h-4" />
+                    <input
+                      ref={avatarInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleAvatarChange}
+                      className="hidden"
+                    />
+                    <button 
+                      onClick={() => avatarInputRef.current?.click()}
+                      disabled={avatarUploading}
+                      className="absolute bottom-0 right-0 w-8 h-8 bg-primary rounded-full flex items-center justify-center hover:bg-primary/80 transition-colors disabled:opacity-50"
+                    >
+                      {avatarUploading ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Camera className="w-4 h-4" />
+                      )}
                     </button>
                   </div>
                   <p className="text-sm text-muted-foreground">{user.email}</p>
+                  
+                  {/* Follower Stats */}
+                  <div className="flex items-center gap-6">
+                    <div className="text-center">
+                      <p className="text-xl font-bold">{followers.length}</p>
+                      <p className="text-xs text-muted-foreground">Followers</p>
+                    </div>
+                    <div className="text-center">
+                      <p className="text-xl font-bold">{following.length}</p>
+                      <p className="text-xs text-muted-foreground">Following</p>
+                    </div>
+                  </div>
                 </div>
 
                 {/* Display Name */}

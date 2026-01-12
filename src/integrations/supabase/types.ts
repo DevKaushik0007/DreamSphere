@@ -218,6 +218,8 @@ export type Database = {
           id: string
           image_emoji: string | null
           image_gradient: string | null
+          media_type: string | null
+          media_url: string | null
           user_id: string
         }
         Insert: {
@@ -229,6 +231,8 @@ export type Database = {
           id?: string
           image_emoji?: string | null
           image_gradient?: string | null
+          media_type?: string | null
+          media_url?: string | null
           user_id: string
         }
         Update: {
@@ -240,6 +244,8 @@ export type Database = {
           id?: string
           image_emoji?: string | null
           image_gradient?: string | null
+          media_type?: string | null
+          media_url?: string | null
           user_id?: string
         }
         Relationships: []
@@ -310,6 +316,27 @@ export type Database = {
           query?: string
           results?: Json | null
           user_id?: string | null
+        }
+        Relationships: []
+      }
+      user_follows: {
+        Row: {
+          created_at: string
+          follower_id: string
+          following_id: string
+          id: string
+        }
+        Insert: {
+          created_at?: string
+          follower_id: string
+          following_id: string
+          id?: string
+        }
+        Update: {
+          created_at?: string
+          follower_id?: string
+          following_id?: string
+          id?: string
         }
         Relationships: []
       }
