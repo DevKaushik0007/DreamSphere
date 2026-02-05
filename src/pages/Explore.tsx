@@ -30,6 +30,7 @@ import {
   CheckCircle,
   Zap
 } from "lucide-react";
+ import { TextSummarizer } from "@/components/explore/TextSummarizer";
 
 interface SearchResults {
   summary: {
@@ -89,6 +90,7 @@ const Explore = () => {
   const [isSearching, setIsSearching] = useState(false);
   const [results, setResults] = useState<SearchResults | null>(null);
   const [activeTab, setActiveTab] = useState("summary");
+   const [mainSection, setMainSection] = useState<"search" | "summarize">("search");
   const { user, profile } = useAuth();
   const { toast } = useToast();
 
@@ -169,7 +171,29 @@ const Explore = () => {
             </p>
 
             {/* Search Bar */}
-            <div className="max-w-2xl mx-auto flex gap-3">
+             <div className="max-w-2xl mx-auto space-y-4">
+               {/* Section Toggle */}
+               <div className="flex justify-center gap-2">
+                 <Button
+                   variant={mainSection === "search" ? "dream" : "outline"}
+                   onClick={() => setMainSection("search")}
+                   className="gap-2"
+                 >
+                   <Search className="w-4 h-4" />
+                   AI Search
+                 </Button>
+                 <Button
+                   variant={mainSection === "summarize" ? "dream" : "outline"}
+                   onClick={() => setMainSection("summarize")}
+                   className="gap-2"
+                 >
+                   <Sparkles className="w-4 h-4" />
+                   Summarize Text
+                 </Button>
+               </div>
+ 
+               {mainSection === "search" && (
+               <div className="flex gap-3">
               <div className="relative flex-1">
                 <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
                 <Input
@@ -197,9 +221,24 @@ const Explore = () => {
                 )}
               </Button>
             </div>
+               )}
+             </div>
           </motion.div>
 
+           {/* Summarizer Section */}
+           {mainSection === "summarize" && (
+             <motion.div
+               initial={{ opacity: 0, y: 20 }}
+               animate={{ opacity: 1, y: 0 }}
+               className="max-w-4xl mx-auto"
+             >
+               <TextSummarizer />
+             </motion.div>
+           )}
+ 
           {/* Results */}
+           {mainSection === "search" && (
+           <>
           <AnimatePresence mode="wait">
             {isSearching && (
               <motion.div
@@ -498,6 +537,8 @@ const Explore = () => {
               </p>
             </motion.div>
           )}
+           </>
+           )}
         </div>
       </main>
     </div>
