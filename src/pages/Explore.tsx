@@ -10,6 +10,8 @@ import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { searchYouTube } from "@/services/youtube";
+
 import {
   Search,
   Sparkles,
@@ -98,14 +100,33 @@ const gradients = [
   "from-green-400 via-cyan-500 to-blue-500"
 ];
 
+
 const Explore = () => {
   const [query, setQuery] = useState("");
   const [isSearching, setIsSearching] = useState(false);
   const [results, setResults] = useState<SearchResults | null>(null);
   const [activeTab, setActiveTab] = useState("summary");
-   const [mainSection, setMainSection] = useState<"search" | "summarize">("search");
+  const [mainSection, setMainSection] = useState<"search" | "summarize">("search");
   const { user, profile } = useAuth();
   const { toast } = useToast();
+  const [youtubeLive, setYoutubeLive] = useState<Array<{
+    title: string;
+    channelName: string;
+    views: string;
+    duration: string;
+    thumbnail: string;
+    publishedAt: string;
+    url: string;
+  }>>([]);
+  
+
+  const [shortsLive, setShortsLive] = useState<Array<{
+  title: string;
+  channelName: string;
+  thumbnail: string;
+  url: string;
+}>>([]);
+
 
   const handleSearch = async () => {
     if (!query.trim()) {
@@ -119,6 +140,45 @@ const Explore = () => {
 
     setIsSearching(true);
     setResults(null);
+
+    // 🔴 Fetch LIVE YouTube videos (FREE API)
+try {
+  const ytResults = await searchYouTube(query);
+
+  const formatted = ytResults.map((v: any) => ({
+    title: v.title,
+    channelName: v.channel,
+    views: "Live on YouTube",
+    duration: "Watch",
+    thumbnail: v.thumbnail,
+    publishedAt: "YouTube",
+    url: v.url,
+  }));
+
+  setYoutubeLive(formatted);
+} catch (e) {
+  console.error("YouTube live fetch failed", e);
+}
+
+
+// 🔴 Fetch LIVE YouTube Shorts
+try {
+  const ytResults = await searchYouTube(query + " #shorts");
+
+  const shorts = ytResults
+    .filter((v: any) => v.durationInSeconds && v.durationInSeconds <= 60)
+    .map((v: any) => ({
+      title: v.title,
+      channelName: v.channel,
+      thumbnail: v.thumbnail,
+      url: v.url.replace("watch?v=", "shorts/"),
+    }));
+
+  setShortsLive(shorts.slice(0, 10));
+} catch (e) {
+  console.error("Shorts fetch failed", e);
+}
+
 
     try {
       const { data, error } = await supabase.functions.invoke('ai-search', {
@@ -399,21 +459,35 @@ const Explore = () => {
                   {/* YouTube Tab */}
                   <TabsContent value="youtube" className="mt-8">
                     <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                      {results.youtube.map((video, i) => (
-                        <motion.div
-                          key={i}
-                          initial={{ opacity: 0, scale: 0.95 }}
-                          animate={{ opacity: 1, scale: 1 }}
-                          transition={{ delay: i * 0.1 }}
-                          className="glass-card rounded-xl border border-white/10 overflow-hidden group cursor-pointer hover:border-primary/30 transition-colors"
-                        >
-                          <div className={`aspect-video bg-gradient-to-br ${getRandomGradient(i)} relative flex items-center justify-center`}>
-                            <div className="absolute inset-0 bg-black/20 group-hover:bg-black/10 transition-colors" />
-                            <Play className="w-12 h-12 text-white drop-shadow-lg" />
-                            <span className="absolute bottom-2 right-2 bg-black/80 text-white text-xs px-2 py-1 rounded">
-                              {video.duration}
-                            </span>
-                          </div>
+                      {youtubeLive.map((video, i) => (
+
+  <motion.a
+    key={i}
+    href={video.url}
+    target="_blank"
+    rel="noopener noreferrer"
+    initial={{ opacity: 0, scale: 0.95 }}
+    animate={{ opacity: 1, scale: 1 }}
+    transition={{ delay: i * 0.1 }}
+    className="glass-card rounded-xl border border-white/10 overflow-hidden group cursor-pointer hover:border-primary/30 transition-colors block"
+  >
+
+                         <div className="aspect-video relative overflow-hidden">
+  <img
+    src={video.thumbnail}
+    alt={video.title}
+    className="w-full h-full object-cover"
+  />
+
+  <div className="absolute inset-0 bg-black/30 flex items-center justify-center group-hover:bg-black/20 transition-colors">
+    <Play className="w-12 h-12 text-white drop-shadow-lg" />
+  </div>
+
+  <span className="absolute bottom-2 right-2 bg-black/80 text-white text-xs px-2 py-1 rounded">
+    {video.duration}
+  </span>
+</div>
+
                           <div className="p-4">
                             <h3 className="font-semibold line-clamp-2 group-hover:text-primary transition-colors">{video.title}</h3>
                             <p className="text-sm text-muted-foreground mt-2">{video.channelName}</p>
@@ -423,11 +497,14 @@ const Explore = () => {
                               <span>{video.publishedAt}</span>
                             </div>
                           </div>
-                        </motion.div>
+                        </motion.a>
                       ))}
                     </div>
                     <ComingSoonNotice />
                   </TabsContent>
+
+                    
+
 
                   {/* Twitter Tab */}
                   <TabsContent value="twitter" className="mt-8">
@@ -435,6 +512,8 @@ const Explore = () => {
                       {results.twitter.map((tweet, i) => (
                         <motion.div
                           key={i}
+                          onClick={() => window.open(video.url, "_blank")}
+
                           initial={{ opacity: 0, y: 10 }}
                           animate={{ opacity: 1, y: 0 }}
                           transition={{ delay: i * 0.1 }}
@@ -505,35 +584,53 @@ const Explore = () => {
                     <ComingSoonNotice />
                   </TabsContent>
 
-                  {/* YouTube Shorts Tab */}
-                  <TabsContent value="shorts" className="mt-8">
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-                      {results.shorts.map((short, i) => (
-                        <motion.div
-                          key={i}
-                          initial={{ opacity: 0, scale: 0.95 }}
-                          animate={{ opacity: 1, scale: 1 }}
-                          transition={{ delay: i * 0.1 }}
-                          className="aspect-[9/16] rounded-xl overflow-hidden relative group cursor-pointer"
-                        >
-                          <div className={`absolute inset-0 bg-gradient-to-br ${short.gradient || getRandomGradient(i)}`} />
-                          <div className="absolute inset-0 bg-black/30 group-hover:bg-black/20 transition-colors" />
-                          <div className="absolute inset-0 flex items-center justify-center">
-                            <div className="w-14 h-14 rounded-full bg-red-600 flex items-center justify-center">
-                              <Play className="w-6 h-6 text-white ml-1" />
-                            </div>
-                          </div>
-                          <div className="absolute bottom-0 left-0 right-0 p-3 bg-gradient-to-t from-black/80 to-transparent">
-                            <p className="text-white text-sm font-medium line-clamp-2">{short.title}</p>
-                            <p className="text-white/80 text-xs mt-1">{short.channelName}</p>
-                            <p className="text-white/60 text-xs">{short.views}</p>
-                          </div>
-                        </motion.div>
-                      ))}
-                    </div>
-                    <ComingSoonNotice />
-                  </TabsContent>
-                   
+                 {/* YouTube Shorts Tab */}
+<TabsContent value="shorts" className="mt-8">
+  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+    {shortsLive.map((short, i) => (
+
+      <motion.a
+        key={i}
+        href={short.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ delay: i * 0.1 }}
+        className="aspect-[9/16] rounded-xl overflow-hidden relative group cursor-pointer block"
+      >
+        {/* REAL SHORTS THUMBNAIL */}
+        <img
+          src={short.thumbnail}
+          alt={short.title}
+          className="absolute inset-0 w-full h-full object-cover"
+        />
+
+        {/* Dark overlay */}
+        <div className="absolute inset-0 bg-black/30 group-hover:bg-black/20 transition-colors" />
+
+        {/* Play button */}
+        <div className="absolute inset-0 flex items-center justify-center">
+          <div className="w-14 h-14 rounded-full bg-red-600 flex items-center justify-center">
+            <Play className="w-6 h-6 text-white ml-1" />
+          </div>
+        </div>
+
+        {/* Bottom info */}
+        <div className="absolute bottom-0 left-0 right-0 p-3 bg-gradient-to-t from-black/80 to-transparent">
+          <p className="text-white text-sm font-medium line-clamp-2">
+            {short.title}
+          </p>
+          <p className="text-white/80 text-xs mt-1">
+            {short.channelName}
+          </p>
+        </div>
+
+      </motion.a>
+    ))}
+  </div>
+</TabsContent>
+
                    {/* LinkedIn Tab */}
                    <TabsContent value="linkedin" className="mt-8">
                      <div className="space-y-4 max-w-3xl mx-auto">
