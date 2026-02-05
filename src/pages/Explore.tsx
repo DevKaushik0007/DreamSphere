@@ -11,6 +11,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { searchYouTube } from "@/services/youtube";
+import { searchWeb } from "@/services/webSearch";
+
 
 import {
   Search,
@@ -109,6 +111,74 @@ const Explore = () => {
   const [mainSection, setMainSection] = useState<"search" | "summarize">("search");
   const { user, profile } = useAuth();
   const { toast } = useToast();
+
+  const [webLive, setWebLive] = useState([]);
+
+
+  const openTwitterSearch = (query: string) => {
+  const url = `https://twitter.com/search?q=${encodeURIComponent(query)}&f=live`;
+  window.open(url, "_blank", "noopener,noreferrer");
+};
+
+const openLinkedInPeople = (query: string) => {
+  window.open(
+    `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(query)}`,
+    "_blank",
+    "noopener,noreferrer"
+  );
+};
+
+const openLinkedInJobs = (query: string) => {
+  window.open(
+    `https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(query)}`,
+    "_blank",
+    "noopener,noreferrer"
+  );
+};
+
+const openLinkedInPosts = (query: string) => {
+  window.open(
+    `https://www.linkedin.com/search/results/content/?keywords=${encodeURIComponent(query)}`,
+    "_blank",
+    "noopener,noreferrer"
+  );
+};
+
+const openInstagramSearch = (query: string) => {
+  window.open(
+    `https://www.instagram.com/explore/search/keyword/?q=${encodeURIComponent(query)}`,
+    "_blank",
+    "noopener,noreferrer"
+  );
+};
+
+const openInstagramHashtag = (query: string) => {
+  const tag = query.replace(/\s+/g, "");
+  window.open(
+    `https://www.instagram.com/explore/tags/${tag}/`,
+    "_blank",
+    "noopener,noreferrer"
+  );
+};
+
+// const openInstagramProfile = (query: string) => {
+//   const username = query.replace(/\s+/g, "").toLowerCase();
+//   window.open(
+//     `https://www.instagram.com/${username}/`,
+//     "_blank",
+//     "noopener,noreferrer"
+//   );
+// };
+
+const openInstagramProfile = (query: string) => {
+  window.open(
+    `https://www.instagram.com/explore/search/keyword/?q=${encodeURIComponent(query)}`,
+    "_blank",
+    "noopener,noreferrer"
+  );
+};
+
+
   const [youtubeLive, setYoutubeLive] = useState<Array<{
     title: string;
     channelName: string;
@@ -178,6 +248,9 @@ try {
 } catch (e) {
   console.error("Shorts fetch failed", e);
 }
+
+const webResults = await searchWeb(query);
+setWebLive(webResults);
 
 
     try {
@@ -431,30 +504,38 @@ try {
                     <ComingSoonNotice />
                   </TabsContent>
 
-                  {/* Google/Web Tab */}
-                  <TabsContent value="google" className="mt-8">
-                    <div className="space-y-4 max-w-3xl mx-auto">
-                      {results.google.map((item, i) => (
-                        <motion.div
-                          key={i}
-                          initial={{ opacity: 0, y: 10 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ delay: i * 0.1 }}
-                          className="glass-card p-4 rounded-xl border border-white/10 hover:border-primary/30 transition-colors group cursor-pointer"
-                        >
-                          <div className="flex items-start justify-between gap-4">
-                            <div className="flex-1">
-                              <p className="text-sm text-primary mb-1">{item.source} • {item.date}</p>
-                              <h3 className="text-lg font-semibold group-hover:text-primary transition-colors">{item.title}</h3>
-                              <p className="text-muted-foreground mt-2">{item.snippet}</p>
-                            </div>
-                            <ExternalLink className="w-5 h-5 text-muted-foreground group-hover:text-primary transition-colors flex-shrink-0" />
-                          </div>
-                        </motion.div>
-                      ))}
-                    </div>
-                    <ComingSoonNotice />
-                  </TabsContent>
+                  {/* Web Tab */}
+<TabsContent value="google" className="mt-8">
+  <div className="space-y-4 max-w-3xl mx-auto">
+
+    {webLive.map((item, i) => (
+      <motion.div
+        key={i}
+        onClick={() => window.open(item.url, "_blank")}
+        className="glass-card p-4 rounded-xl border border-white/10 hover:border-primary/30 transition-colors cursor-pointer group"
+      >
+        <p className="text-sm text-primary mb-1">{item.source}</p>
+        <h3 className="text-lg font-semibold group-hover:text-primary">
+          {item.title}
+        </h3>
+        <p className="text-muted-foreground mt-1 line-clamp-2">
+          {item.snippet}
+        </p>
+        <p className="text-xs text-muted-foreground mt-2">
+          {item.url}
+        </p>
+      </motion.div>
+    ))}
+
+    {webLive.length === 0 && (
+      <p className="text-center text-muted-foreground py-6">
+        No web results found.
+      </p>
+    )}
+
+  </div>
+</TabsContent>
+
 
                   {/* YouTube Tab */}
                   <TabsContent value="youtube" className="mt-8">
@@ -506,83 +587,136 @@ try {
                     
 
 
-                  {/* Twitter Tab */}
-                  <TabsContent value="twitter" className="mt-8">
-                    <div className="space-y-4 max-w-2xl mx-auto">
-                      {results.twitter.map((tweet, i) => (
-                        <motion.div
-                          key={i}
-                          onClick={() => window.open(video.url, "_blank")}
+                 {/* Twitter Tab */}
+<TabsContent value="twitter" className="mt-8">
+  <div className="space-y-4 max-w-2xl mx-auto">
+    {results.twitter.map((tweet, i) => (
+      <motion.div
+        key={i}
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: i * 0.1 }}
+        onClick={() => openTwitterSearch(query)}
+        className="glass-card p-4 rounded-xl border border-white/10 cursor-pointer hover:border-sky-400/40 transition-colors group"
+      >
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-sky-400 to-sky-600 flex items-center justify-center text-white font-bold">
+            {tweet.displayName[0]}
+          </div>
 
-                          initial={{ opacity: 0, y: 10 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ delay: i * 0.1 }}
-                          className="glass-card p-4 rounded-xl border border-white/10"
-                        >
-                          <div className="flex items-start gap-3">
-                            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center text-white font-bold">
-                              {tweet.displayName[0]}
-                            </div>
-                            <div className="flex-1">
-                              <div className="flex items-center gap-2">
-                                <span className="font-semibold">{tweet.displayName}</span>
-                                {tweet.verified && (
-                                  <Badge variant="secondary" className="text-xs">✓</Badge>
-                                )}
-                                <span className="text-muted-foreground text-sm">@{tweet.username}</span>
-                                <span className="text-muted-foreground text-sm">• {tweet.time}</span>
-                              </div>
-                              <p className="mt-2 text-muted-foreground">{tweet.content}</p>
-                              <div className="flex items-center gap-6 mt-3">
-                                <button className="flex items-center gap-1 text-muted-foreground hover:text-red-500 transition-colors">
-                                  <Heart className="w-4 h-4" />
-                                  <span className="text-sm">{tweet.likes.toLocaleString()}</span>
-                                </button>
-                                <button className="flex items-center gap-1 text-muted-foreground hover:text-green-500 transition-colors">
-                                  <Repeat2 className="w-4 h-4" />
-                                  <span className="text-sm">{tweet.retweets.toLocaleString()}</span>
-                                </button>
-                                <button className="flex items-center gap-1 text-muted-foreground hover:text-blue-500 transition-colors">
-                                  <MessageCircle className="w-4 h-4" />
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        </motion.div>
-                      ))}
-                    </div>
-                    <ComingSoonNotice />
-                  </TabsContent>
+          <div className="flex-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-semibold group-hover:text-sky-400 transition-colors">
+                {tweet.displayName}
+              </span>
+
+              {tweet.verified && (
+                <Badge variant="secondary" className="text-xs">
+                  ✓
+                </Badge>
+              )}
+
+              <span className="text-muted-foreground text-sm">
+                @{tweet.username}
+              </span>
+
+              <span className="text-muted-foreground text-sm">
+                • {tweet.time}
+              </span>
+            </div>
+
+            <p className="mt-2 text-muted-foreground">
+              {tweet.content}
+            </p>
+
+            <div className="flex items-center gap-6 mt-3 text-xs text-muted-foreground">
+              <span className="flex items-center gap-1">
+                ❤️ {tweet.likes.toLocaleString()}
+              </span>
+              <span className="flex items-center gap-1">
+                🔁 {tweet.retweets.toLocaleString()}
+              </span>
+              <span className="text-sky-400 text-xs">
+                View on Twitter →
+              </span>
+            </div>
+          </div>
+        </div>
+      </motion.div>
+    ))}
+  </div>
+</TabsContent>
+
 
                   {/* Instagram Reels Tab */}
-                  <TabsContent value="instagram" className="mt-8">
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-                      {results.instagram.map((reel, i) => (
-                        <motion.div
-                          key={i}
-                          initial={{ opacity: 0, scale: 0.95 }}
-                          animate={{ opacity: 1, scale: 1 }}
-                          transition={{ delay: i * 0.1 }}
-                          className="aspect-[9/16] rounded-xl overflow-hidden relative group cursor-pointer"
-                        >
-                          <div className={`absolute inset-0 bg-gradient-to-br ${reel.gradient || getRandomGradient(i)}`} />
-                          <div className="absolute inset-0 bg-black/30 group-hover:bg-black/20 transition-colors" />
-                          <div className="absolute inset-0 flex items-center justify-center">
-                            <Play className="w-12 h-12 text-white drop-shadow-lg" />
-                          </div>
-                          <div className="absolute bottom-0 left-0 right-0 p-3 bg-gradient-to-t from-black/80 to-transparent">
-                            <p className="text-white text-sm font-medium">@{reel.username}</p>
-                            <p className="text-white/80 text-xs line-clamp-2 mt-1">{reel.caption}</p>
-                            <div className="flex items-center gap-1 mt-2">
-                              <Heart className="w-3 h-3 text-white" />
-                              <span className="text-white text-xs">{reel.likes}</span>
-                            </div>
-                          </div>
-                        </motion.div>
-                      ))}
-                    </div>
-                    <ComingSoonNotice />
-                  </TabsContent>
+<TabsContent value="instagram" className="mt-8">
+  <div className="space-y-6 max-w-3xl mx-auto">
+
+    {/* Reels Search */}
+    <motion.div
+      onClick={() => openInstagramSearch(query)}
+      className="glass-card p-5 rounded-xl border border-white/10 cursor-pointer hover:border-pink-500/40 transition-colors group"
+    >
+      <div className="flex items-center gap-4">
+        <div className="w-14 h-14 rounded-full bg-gradient-to-br from-pink-500 to-purple-600 flex items-center justify-center text-white font-bold text-xl">
+          ▶
+        </div>
+        <div className="flex-1">
+          <h3 className="font-semibold text-lg group-hover:text-pink-400">
+            Instagram Reels
+          </h3>
+          <p className="text-muted-foreground text-sm">
+            Watch trending reels related to "{query}"
+          </p>
+        </div>
+        <ExternalLink className="w-5 h-5 text-muted-foreground group-hover:text-pink-400" />
+      </div>
+    </motion.div>
+
+    {/* Hashtag */}
+    <motion.div
+      onClick={() => openInstagramHashtag(query)}
+      className="glass-card p-5 rounded-xl border border-white/10 cursor-pointer hover:border-orange-500/40 transition-colors group"
+    >
+      <div className="flex items-center gap-4">
+        <div className="w-14 h-14 rounded-full bg-orange-500 flex items-center justify-center text-white font-bold text-xl">
+          #
+        </div>
+        <div className="flex-1">
+          <h3 className="font-semibold text-lg group-hover:text-orange-400">
+            Hashtag Reels
+          </h3>
+          <p className="text-muted-foreground text-sm">
+            Explore reels under #{query.replace(/\s+/g, "")}
+          </p>
+        </div>
+        <ExternalLink className="w-5 h-5 text-muted-foreground group-hover:text-orange-400" />
+      </div>
+    </motion.div>
+
+    {/* Profile */}
+    <motion.div
+      onClick={() => openInstagramProfile(query)}
+      className="glass-card p-5 rounded-xl border border-white/10 cursor-pointer hover:border-purple-500/40 transition-colors group"
+    >
+      <div className="flex items-center gap-4">
+        <div className="w-14 h-14 rounded-full bg-purple-600 flex items-center justify-center text-white font-bold text-xl">
+          @
+        </div>
+        <div className="flex-1">
+          <h3 className="font-semibold text-lg group-hover:text-purple-400">
+            Instagram Profile
+          </h3>
+          <p className="text-muted-foreground text-sm">
+            Open Instagram profile related to "{query}"
+          </p>
+        </div>
+        <ExternalLink className="w-5 h-5 text-muted-foreground group-hover:text-purple-400" />
+      </div>
+    </motion.div>
+
+  </div>
+</TabsContent>
 
                  {/* YouTube Shorts Tab */}
 <TabsContent value="shorts" className="mt-8">
@@ -632,56 +766,75 @@ try {
 </TabsContent>
 
                    {/* LinkedIn Tab */}
-                   <TabsContent value="linkedin" className="mt-8">
-                     <div className="space-y-4 max-w-3xl mx-auto">
-                       {results.linkedin?.map((item, i) => (
-                         <motion.div
-                           key={i}
-                           initial={{ opacity: 0, y: 10 }}
-                           animate={{ opacity: 1, y: 0 }}
-                           transition={{ delay: i * 0.1 }}
-                           className="glass-card p-4 rounded-xl border border-white/10 hover:border-primary/30 transition-colors group cursor-pointer"
-                         >
-                           <div className="flex items-start gap-4">
-                             <div className="w-14 h-14 rounded-full bg-gradient-to-br from-blue-600 to-blue-800 flex items-center justify-center text-white font-bold text-xl flex-shrink-0">
-                               {item.name.split(' ').map(n => n[0]).join('')}
-                             </div>
-                             <div className="flex-1 min-w-0">
-                               <div className="flex items-center gap-2 flex-wrap">
-                                 <h3 className="font-semibold group-hover:text-primary transition-colors">{item.name}</h3>
-                                 <Badge variant="outline" className="text-xs">{item.connectionDegree}</Badge>
-                                 {item.isHiring && (
-                                   <Badge className="bg-green-500/20 text-green-400 border-green-500/30 text-xs">
-                                     <Briefcase className="w-3 h-3 mr-1" />
-                                     Hiring
-                                   </Badge>
-                                 )}
-                               </div>
-                               <p className="text-muted-foreground text-sm mt-1 line-clamp-2">{item.headline}</p>
-                               <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
-                                 <span className="flex items-center gap-1">
-                                   <MapPin className="w-3 h-3" />
-                                   {item.location}
-                                 </span>
-                                 <span className="flex items-center gap-1">
-                                   <Users className="w-3 h-3" />
-                                   {item.mutualConnections} mutual connections
-                                 </span>
-                               </div>
-                             </div>
-                             <ExternalLink className="w-5 h-5 text-muted-foreground group-hover:text-primary transition-colors flex-shrink-0" />
-                           </div>
-                         </motion.div>
-                       ))}
-                       {(!results.linkedin || results.linkedin.length === 0) && (
-                         <div className="text-center py-8 text-muted-foreground">
-                           <Linkedin className="w-12 h-12 mx-auto mb-3 opacity-50" />
-                           <p>No LinkedIn results found. Try searching for jobs, careers, or professional topics.</p>
-                         </div>
-                       )}
-                     </div>
-                     <ComingSoonNotice />
-                   </TabsContent>
+<TabsContent value="linkedin" className="mt-8">
+  <div className="space-y-6 max-w-3xl mx-auto">
+
+    {/* People */}
+    <motion.div
+      onClick={() => openLinkedInPeople(query)}
+      className="glass-card p-5 rounded-xl border border-white/10 cursor-pointer hover:border-blue-500/40 transition-colors group"
+    >
+      <div className="flex items-center gap-4">
+        <div className="w-14 h-14 rounded-full bg-blue-600 flex items-center justify-center text-white font-bold text-xl">
+          in
+        </div>
+        <div className="flex-1">
+          <h3 className="font-semibold text-lg group-hover:text-blue-400">
+            People on LinkedIn
+          </h3>
+          <p className="text-muted-foreground text-sm">
+            View professionals, creators, and profiles related to "{query}"
+          </p>
+        </div>
+        <ExternalLink className="w-5 h-5 text-muted-foreground group-hover:text-blue-400" />
+      </div>
+    </motion.div>
+
+    {/* Jobs */}
+    <motion.div
+      onClick={() => openLinkedInJobs(query)}
+      className="glass-card p-5 rounded-xl border border-white/10 cursor-pointer hover:border-green-500/40 transition-colors group"
+    >
+      <div className="flex items-center gap-4">
+        <div className="w-14 h-14 rounded-full bg-green-600 flex items-center justify-center text-white font-bold text-xl">
+          💼
+        </div>
+        <div className="flex-1">
+          <h3 className="font-semibold text-lg group-hover:text-green-400">
+            Jobs on LinkedIn
+          </h3>
+          <p className="text-muted-foreground text-sm">
+            Find real-time jobs and hiring opportunities for "{query}"
+          </p>
+        </div>
+        <ExternalLink className="w-5 h-5 text-muted-foreground group-hover:text-green-400" />
+      </div>
+    </motion.div>
+
+    {/* Posts */}
+    <motion.div
+      onClick={() => openLinkedInPosts(query)}
+      className="glass-card p-5 rounded-xl border border-white/10 cursor-pointer hover:border-purple-500/40 transition-colors group"
+    >
+      <div className="flex items-center gap-4">
+        <div className="w-14 h-14 rounded-full bg-purple-600 flex items-center justify-center text-white font-bold text-xl">
+          📝
+        </div>
+        <div className="flex-1">
+          <h3 className="font-semibold text-lg group-hover:text-purple-400">
+            Posts & Articles
+          </h3>
+          <p className="text-muted-foreground text-sm">
+            View live posts, articles, and discussions about "{query}"
+          </p>
+        </div>
+        <ExternalLink className="w-5 h-5 text-muted-foreground group-hover:text-purple-400" />
+      </div>
+    </motion.div>
+
+  </div>
+</TabsContent>
+
                 </Tabs>
               </motion.div>
             )}
