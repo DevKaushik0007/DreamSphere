@@ -179,9 +179,8 @@ High quality, professional digital art, 4K resolution, highly detailed.`;
 
   } catch (error: unknown) {
     console.error("Error in generate-image function:", error);
-    const errorMessage = error instanceof Error ? error.message : "An unexpected error occurred";
     return new Response(
-      JSON.stringify({ error: errorMessage }),
+      JSON.stringify({ error: "An error occurred while generating your image. Please try again." }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
