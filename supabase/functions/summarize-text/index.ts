@@ -188,9 +188,8 @@ Be accurate and preserve the meaning of the original text.`;
 
   } catch (error: unknown) {
     console.error('Error in summarize-text function:', error);
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
     return new Response(
-      JSON.stringify({ error: errorMessage }),
+      JSON.stringify({ error: 'An error occurred while summarizing your text. Please try again.' }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   }

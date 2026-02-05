@@ -96,7 +96,7 @@ const AIStudio = () => {
       }
     } catch (err: unknown) {
       console.error("Generation error:", err);
-      const errorMessage = err instanceof Error ? err.message : "Something went wrong";
+      const errorMessage = "Something went wrong while generating your image. Please try again.";
       setError(errorMessage);
       toast({
         title: "Generation failed",

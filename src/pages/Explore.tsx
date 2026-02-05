@@ -145,11 +145,11 @@ const Explore = () => {
         description: "AI-powered results are ready",
       });
 
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Search error:', error);
       toast({
         title: "Search failed",
-        description: error.message || "Something went wrong",
+        description: "Something went wrong while searching. Please try again.",
         variant: "destructive"
       });
     } finally {

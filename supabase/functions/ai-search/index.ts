@@ -170,9 +170,8 @@ ${mood ? `The user's current mood is: ${mood}. Tailor results to be supportive o
 
   } catch (error: unknown) {
     console.error('Error in ai-search function:', error);
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
     return new Response(
-      JSON.stringify({ error: errorMessage }),
+      JSON.stringify({ error: 'An error occurred while processing your search. Please try again.' }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   }
