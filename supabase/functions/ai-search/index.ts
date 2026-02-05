@@ -1,9 +1,10 @@
 import "https://deno.land/x/xhr@0.1.0/mod.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
 };
 
 serve(async (req) => {
@@ -12,11 +13,54 @@ serve(async (req) => {
   }
 
   try {
+    // Authentication check
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader?.startsWith('Bearer ')) {
+      return new Response(
+        JSON.stringify({ error: 'Authentication required' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const supabaseClient = createClient(
+      Deno.env.get('SUPABASE_URL')!,
+      Deno.env.get('SUPABASE_ANON_KEY')!,
+      { global: { headers: { Authorization: authHeader } } }
+    );
+
+    const token = authHeader.replace('Bearer ', '');
+    const { data: claims, error: claimsError } = await supabaseClient.auth.getClaims(token);
+    if (claimsError || !claims?.claims) {
+      console.error("Auth validation failed:", claimsError);
+      return new Response(
+        JSON.stringify({ error: 'Invalid authentication' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const userId = claims.claims.sub;
+    console.log("Authenticated user:", userId);
+
     const { query, mood } = await req.json();
 
+    // Input validation
     if (!query) {
       return new Response(
         JSON.stringify({ error: 'Query is required' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    if (typeof query !== 'string' || query.length > 500) {
+      return new Response(
+        JSON.stringify({ error: 'Query must be a string with maximum 500 characters' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    if (mood && (typeof mood !== 'string' || mood.length > 50)) {
+      return new Response(
+        JSON.stringify({ error: 'Mood must be a string with maximum 50 characters' }),
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
@@ -58,6 +102,8 @@ Your response MUST be valid JSON with this exact structure:
 Generate 4-5 items for each platform. Make them realistic, relevant to the query, and engaging.
  For LinkedIn, generate job posts, professional profiles, and career-related content especially if the query is about jobs, careers, placements, or professional topics.
 ${mood ? `The user's current mood is: ${mood}. Tailor results to be supportive of this emotional state.` : ''}`;
+
+    console.log("Performing AI search for user:", userId, "query:", query.substring(0, 50) + "...");
 
     const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
       method: 'POST',
