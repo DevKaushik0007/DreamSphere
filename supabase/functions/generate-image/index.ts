@@ -1,8 +1,9 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
 serve(async (req) => {
@@ -12,11 +13,61 @@ serve(async (req) => {
   }
 
   try {
+    // Authentication check
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader?.startsWith('Bearer ')) {
+      return new Response(
+        JSON.stringify({ error: "Authentication required" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const supabaseClient = createClient(
+      Deno.env.get('SUPABASE_URL')!,
+      Deno.env.get('SUPABASE_ANON_KEY')!,
+      { global: { headers: { Authorization: authHeader } } }
+    );
+
+    const token = authHeader.replace('Bearer ', '');
+    const { data: claims, error: claimsError } = await supabaseClient.auth.getClaims(token);
+    if (claimsError || !claims?.claims) {
+      console.error("Auth validation failed:", claimsError);
+      return new Response(
+        JSON.stringify({ error: "Invalid authentication" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const userId = claims.claims.sub;
+    console.log("Authenticated user:", userId);
+
     const { prompt, mood, style } = await req.json();
     
+    // Input validation
     if (!prompt) {
       return new Response(
         JSON.stringify({ error: "Prompt is required" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    if (typeof prompt !== 'string' || prompt.length > 2000) {
+      return new Response(
+        JSON.stringify({ error: "Prompt must be a string with maximum 2000 characters" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    if (mood && (typeof mood !== 'string' || mood.length > 50)) {
+      return new Response(
+        JSON.stringify({ error: "Mood must be a string with maximum 50 characters" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    if (style && (typeof style !== 'string' || style.length > 50)) {
+      return new Response(
+        JSON.stringify({ error: "Style must be a string with maximum 50 characters" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -59,7 +110,7 @@ Style characteristics: ${moodModifier}.
 Artistic style: ${styleModifier}. 
 High quality, professional digital art, 4K resolution, highly detailed.`;
 
-    console.log("Generating image with enhanced prompt:", enhancedPrompt);
+    console.log("Generating image for user:", userId, "with enhanced prompt:", enhancedPrompt.substring(0, 100) + "...");
 
     const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
@@ -103,7 +154,7 @@ High quality, professional digital art, 4K resolution, highly detailed.`;
     }
 
     const data = await response.json();
-    console.log("AI gateway response received");
+    console.log("AI gateway response received for user:", userId);
 
     // Extract the image from the response
     const imageUrl = data.choices?.[0]?.message?.images?.[0]?.image_url?.url;
