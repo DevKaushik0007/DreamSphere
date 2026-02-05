@@ -28,7 +28,11 @@ import {
   Smile,
   Loader2,
   CheckCircle,
-  Zap
+   Zap,
+   Linkedin,
+   Briefcase,
+   MapPin,
+   Users
 } from "lucide-react";
  import { TextSummarizer } from "@/components/explore/TextSummarizer";
 
@@ -75,6 +79,15 @@ interface SearchResults {
     views: string;
     gradient: string;
   }>;
+   linkedin: Array<{
+     name: string;
+     headline: string;
+     location: string;
+     connectionDegree: string;
+     mutualConnections: number;
+     isHiring: boolean;
+     postType: string;
+   }>;
 }
 
 const gradients = [
@@ -262,7 +275,7 @@ const Explore = () => {
               >
                 {/* Tabs Navigation */}
                 <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-                  <TabsList className="w-full max-w-3xl mx-auto grid grid-cols-6 h-14 glass-card">
+                   <TabsList className="w-full max-w-4xl mx-auto grid grid-cols-7 h-14 glass-card">
                     <TabsTrigger value="summary" className="gap-2">
                       <Sparkles className="w-4 h-4" />
                       <span className="hidden sm:inline">Summary</span>
@@ -287,6 +300,10 @@ const Explore = () => {
                       <Play className="w-4 h-4" />
                       <span className="hidden sm:inline">Shorts</span>
                     </TabsTrigger>
+                     <TabsTrigger value="linkedin" className="gap-2">
+                       <Linkedin className="w-4 h-4" />
+                       <span className="hidden sm:inline">LinkedIn</span>
+                     </TabsTrigger>
                   </TabsList>
 
                   {/* AI Summary Tab */}
@@ -516,6 +533,58 @@ const Explore = () => {
                     </div>
                     <ComingSoonNotice />
                   </TabsContent>
+                   
+                   {/* LinkedIn Tab */}
+                   <TabsContent value="linkedin" className="mt-8">
+                     <div className="space-y-4 max-w-3xl mx-auto">
+                       {results.linkedin?.map((item, i) => (
+                         <motion.div
+                           key={i}
+                           initial={{ opacity: 0, y: 10 }}
+                           animate={{ opacity: 1, y: 0 }}
+                           transition={{ delay: i * 0.1 }}
+                           className="glass-card p-4 rounded-xl border border-white/10 hover:border-primary/30 transition-colors group cursor-pointer"
+                         >
+                           <div className="flex items-start gap-4">
+                             <div className="w-14 h-14 rounded-full bg-gradient-to-br from-blue-600 to-blue-800 flex items-center justify-center text-white font-bold text-xl flex-shrink-0">
+                               {item.name.split(' ').map(n => n[0]).join('')}
+                             </div>
+                             <div className="flex-1 min-w-0">
+                               <div className="flex items-center gap-2 flex-wrap">
+                                 <h3 className="font-semibold group-hover:text-primary transition-colors">{item.name}</h3>
+                                 <Badge variant="outline" className="text-xs">{item.connectionDegree}</Badge>
+                                 {item.isHiring && (
+                                   <Badge className="bg-green-500/20 text-green-400 border-green-500/30 text-xs">
+                                     <Briefcase className="w-3 h-3 mr-1" />
+                                     Hiring
+                                   </Badge>
+                                 )}
+                               </div>
+                               <p className="text-muted-foreground text-sm mt-1 line-clamp-2">{item.headline}</p>
+                               <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
+                                 <span className="flex items-center gap-1">
+                                   <MapPin className="w-3 h-3" />
+                                   {item.location}
+                                 </span>
+                                 <span className="flex items-center gap-1">
+                                   <Users className="w-3 h-3" />
+                                   {item.mutualConnections} mutual connections
+                                 </span>
+                               </div>
+                             </div>
+                             <ExternalLink className="w-5 h-5 text-muted-foreground group-hover:text-primary transition-colors flex-shrink-0" />
+                           </div>
+                         </motion.div>
+                       ))}
+                       {(!results.linkedin || results.linkedin.length === 0) && (
+                         <div className="text-center py-8 text-muted-foreground">
+                           <Linkedin className="w-12 h-12 mx-auto mb-3 opacity-50" />
+                           <p>No LinkedIn results found. Try searching for jobs, careers, or professional topics.</p>
+                         </div>
+                       )}
+                     </div>
+                     <ComingSoonNotice />
+                   </TabsContent>
                 </Tabs>
               </motion.div>
             )}
