@@ -49,10 +49,14 @@ Your response MUST be valid JSON with this exact structure:
   ],
   "shorts": [
     {"title": "Short title", "channelName": "Channel", "views": "500K views", "gradient": "from-red-500 to-orange-500"}
-  ]
+   ],
+   "linkedin": [
+     {"name": "Person Name", "headline": "Job Title at Company", "location": "City, Country", "connectionDegree": "2nd", "mutualConnections": 12, "isHiring": true, "postType": "job"}
+   ]
 }
 
 Generate 4-5 items for each platform. Make them realistic, relevant to the query, and engaging.
+ For LinkedIn, generate job posts, professional profiles, and career-related content especially if the query is about jobs, careers, placements, or professional topics.
 ${mood ? `The user's current mood is: ${mood}. Tailor results to be supportive of this emotional state.` : ''}`;
 
     const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
