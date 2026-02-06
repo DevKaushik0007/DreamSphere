@@ -115,6 +115,27 @@ const Explore = () => {
   const [webLive, setWebLive] = useState([]);
 
 
+const saveSearchToBackend = async (query: string, platform: string) => {
+  try {
+    await fetch("http://localhost:5000/api/search", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        query,
+        platform,
+        userId: user?.id, // 👈 Supabase user id
+      }),
+    });
+  } catch (err) {
+    console.error("Failed to save search:", err);
+  }
+};
+
+
+
+
   const openTwitterSearch = (query: string) => {
   const url = `https://twitter.com/search?q=${encodeURIComponent(query)}&f=live`;
   window.open(url, "_blank", "noopener,noreferrer");
@@ -210,6 +231,9 @@ const openInstagramProfile = (query: string) => {
 
     setIsSearching(true);
     setResults(null);
+
+    await saveSearchToBackend(query, "global");
+
 
     // 🔴 Fetch LIVE YouTube videos (FREE API)
 try {
@@ -870,12 +894,12 @@ const ComingSoonNotice = () => (
     animate={{ opacity: 1 }}
     className="mt-8 text-center"
   >
-    <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-muted/50 border border-white/10">
+    {/* <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-muted/50 border border-white/10">
       <Clock className="w-4 h-4 text-muted-foreground" />
       <span className="text-sm text-muted-foreground">
         Live API integration coming soon. Currently powered by DreamSphere AI.
       </span>
-    </div>
+    </div> */}
   </motion.div>
 );
 
